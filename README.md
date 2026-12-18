@@ -10,6 +10,7 @@ Abrir o aplicativo, encontrar uma rádio e ouvir. A descoberta deve priorizar es
 
 - Tela inicial vertical, pensada primeiro para celulares Android.
 - Identidade visual retrô contemporânea: amarelo manteiga suave, verde-petróleo, verde sálvia e fundo marfim, com degradês tonais discretos e contraste confortável.
+- Modos claro e escuro com alternância manual, preferência salva no aparelho e detecção inicial do tema do sistema.
 - Navegação inferior simples: Início, Explorar, Favoritos e Localização.
 - Busca por nome da estação, cidade, país, idioma e gênero musical.
 - Rádios próximas ordenadas por distância quando houver coordenadas disponíveis.
