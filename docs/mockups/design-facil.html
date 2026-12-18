@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sintoniza — versão fácil de usar</title>
+<style>
+:root{--bg:#101c18;--card:#1a2c26;--card2:#243a33;--line:rgba(255,255,255,.12);--text:#fffdf5;--muted:#c3d2c8;--teal:#3f9585;--gold:#ffd873;--gold2:#f0bd45;--ink:#2a2208}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:48px;flex-wrap:wrap;padding:32px;font-family:"Segoe UI",system-ui,sans-serif;color:var(--text);
+ background:radial-gradient(1100px 700px at 15% 0%,#1f4238 0%,transparent 60%),radial-gradient(900px 600px at 100% 100%,#40361a 0%,transparent 55%),#0a100e}
+.side{max-width:310px}.side h1{font-size:30px;letter-spacing:-1px;margin-bottom:10px}.side h1 b{color:var(--gold)}
+.side p{color:#a9bbb0;line-height:1.55;font-size:14px;margin-bottom:12px}.side li{color:#a9bbb0;font-size:13.5px;line-height:1.9;margin-left:18px}
+.phone{width:390px;height:800px;border-radius:46px;background:var(--bg);border:9px solid #060a09;box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 1.5px #2a3a35;position:relative;overflow:hidden}
+.notch{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:84px;height:22px;background:#000;border-radius:20px;z-index:6}
+.screen{position:absolute;inset:0;overflow-y:auto;padding:48px 18px 120px;scrollbar-width:none}.screen::-webkit-scrollbar{display:none}
+header{display:flex;align-items:center;justify-content:space-between;margin:8px 0 20px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:900;font-size:24px;letter-spacing:-.8px}.brand i{color:var(--gold);font-style:normal}
+.logo{width:48px;height:48px;border-radius:16px;background:linear-gradient(145deg,#459d8c,#1f4d46);display:grid;place-items:center;box-shadow:0 6px 18px rgba(63,149,133,.45)}
+.city{display:flex;align-items:center;gap:6px;height:48px;padding:0 15px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:15px;font-weight:700}
+h2.hi{font-size:30px;letter-spacing:-.8px;line-height:1.15;margin-bottom:18px}h2.hi span{color:var(--gold)}
+.lbl{font-size:15px;font-weight:800;letter-spacing:.08em;color:var(--gold);margin:0 0 10px}
+/* RÁDIO GRANDE */
+.big{position:relative;overflow:hidden;border-radius:30px;padding:22px 20px 20px;text-align:center;
+ background:linear-gradient(160deg,#2f7366 0%,#1f4a43 60%,#173a35 100%);border:1.5px solid rgba(255,216,115,.35);box-shadow:0 20px 44px rgba(0,0,0,.4)}
+.big:before,.big:after{content:"";position:absolute;left:50%;top:92px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(255,216,115,.18)}
+.big:before{width:230px;height:230px}.big:after{width:330px;height:330px;border-color:rgba(255,216,115,.09)}
+.cover{position:relative;width:132px;height:132px;margin:0 auto 16px;border-radius:36px;display:grid;place-items:center;font-size:44px;font-weight:900;color:#2a2208;
+ background:linear-gradient(135deg,#ffe49a,#f0bd45);box-shadow:0 14px 30px rgba(0,0,0,.4)}
+.big h3{position:relative;font-size:28px;letter-spacing:-.6px;line-height:1.1}
+.big .sub{position:relative;font-size:16px;color:var(--muted);margin:6px 0 4px}
+.big .st{position:relative;display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:800;color:var(--gold);margin-bottom:16px}
+.eq{display:inline-flex;gap:3px;align-items:flex-end;height:16px}.eq span{width:4px;border-radius:2px;background:var(--gold);animation:e 1s infinite ease-in-out}
+.eq span:nth-child(2){animation-delay:.25s}.eq span:nth-child(3){animation-delay:.5s}
+@keyframes e{0%,100%{height:5px}50%{height:16px}}
+.play{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:72px;border-radius:24px;background:var(--gold);color:var(--ink);font-size:21px;font-weight:900;box-shadow:0 10px 24px rgba(255,216,115,.3)}
+.play svg{width:32px;height:32px;fill:currentColor;stroke:none}
+.row2{position:relative;display:flex;gap:10px;margin-top:12px}
+.sec{flex:1;height:56px;border-radius:18px;background:rgba(255,255,255,.1);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700}
+.sec svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* LISTA */
+.title{font-size:22px;font-weight:800;letter-spacing:-.4px;margin:30px 0 14px}
+.item{display:flex;align-items:center;gap:14px;min-height:84px;padding:12px 14px;margin-bottom:12px;border-radius:22px;background:var(--card);border:1px solid var(--line)}
+.art{width:60px;height:60px;border-radius:18px;flex:none;display:grid;place-items:center;font-weight:900;font-size:19px;color:#1b2a24}
+.item .t{flex:1;min-width:0}.item b{display:block;font-size:18px;line-height:1.2}.item small{display:block;color:var(--muted);font-size:14.5px;margin-top:3px}
+.go{width:56px;height:56px;border-radius:18px;background:var(--gold);color:var(--ink);display:grid;place-items:center;flex:none}
+.go svg{width:26px;height:26px;fill:currentColor}
+.more{display:flex;align-items:center;justify-content:center;height:60px;border-radius:20px;border:1.5px dashed rgba(255,216,115,.5);color:var(--gold);font-size:17px;font-weight:800;margin-top:6px}
+/* BARRA */
+nav{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 22px;display:flex;gap:6px;background:linear-gradient(transparent,var(--bg) 28%);z-index:4}
+nav div{flex:1;min-height:68px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13.5px;font-weight:700;color:var(--muted);background:rgba(255,255,255,.04)}
+nav div.on{background:var(--gold);color:var(--ink);font-weight:900}
+nav svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<div class="side">
+  <h1>sintoniza<b>.</b><br>versão fácil</h1>
+  <p>Mais simples e mais fácil de ler, mantendo o visual escuro com dourado.</p>
+  <ul>
+    <li><b>A última rádio ouvida</b> é o centro da tela, com capa grande e um botão enorme de ouvir</li>
+    <li>Textos de 14 a 28, bem maiores</li>
+    <li>Contraste alto, branco sobre verde-escuro</li>
+    <li>Botões de 56 a 72 px, fáceis de acertar</li>
+    <li>Barra de baixo com 4 opções, ícone e nome grandes</li>
+    <li>Menos coisas na tela: sem busca escondida e sem carrossel</li>
+  </ul>
+</div>
+
+<div class="phone">
+  <div class="notch"></div>
+  <div class="screen">
+    <header>
+      <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:none;stroke:#ffd873;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M2 12c2-5 4-5 5 0s3 5 5 0 3-5 5 0 3 5 5 0"/></svg></div>sintoniza<i>.</i></div>
+      <div class="city">📍 Maringá</div>
+    </header>
+
+    <h2 class="hi">Boa tarde! Vamos <span>ouvir</span> uma rádio?</h2>
+
+    <div class="lbl">A ÚLTIMA QUE VOCÊ OUVIU</div>
+    <div class="big">
+      <div class="cover">RT</div>
+      <h3>Rádio T Maringá</h3>
+      <div class="sub">Música e variedades</div>
+      <div class="st"><span class="eq"><span></span><span></span><span></span></span>Ouvida hoje às 10:32</div>
+      <div class="play"><svg viewBox="0 0 24 24"><path d="M7 4.5l13 7.5-13 7.5z"/></svg>OUVIR AGORA</div>
+      <div class="row2">
+        <div class="sec"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg>Favoritar</div>
+        <div class="sec"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Buscar</div>
+      </div>
+    </div>
+
+    <div class="title">Outras rádios para você</div>
+    <div class="item"><div class="art" style="background:linear-gradient(135deg,#a9d4c8,#5fa595)">CB</div><div class="t"><b>CBN Maringá</b><small>Notícias</small></div><div class="go"><svg viewBox="0 0 24 24"><path d="M7 4.5l13 7.5-13 7.5z"/></svg></div></div>
+    <div class="item"><div class="art" style="background:linear-gradient(135deg,#f0c1ae,#d4806b)">JP</div><div class="t"><b>Jovem Pan</b><small>Pop e variedades</small></div><div class="go"><svg viewBox="0 0 24 24"><path d="M7 4.5l13 7.5-13 7.5z"/></svg></div></div>
+    <div class="item"><div class="art" style="background:linear-gradient(135deg,#d6c9ea,#9a85bf)">SP</div><div class="t"><b>Sertaneja Paraná</b><small>Música sertaneja</small></div><div class="go"><svg viewBox="0 0 24 24"><path d="M7 4.5l13 7.5-13 7.5z"/></svg></div></div>
+    <div class="more">Ver mais rádios</div>
+  </div>
+
+  <nav>
+    <div class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Início</div>
+    <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explorar</div>
+    <div><svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg>Favoritas</div>
+    <div><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Perto</div>
+  </nav>
+</div>
+</body>
+</html>

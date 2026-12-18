@@ -7,3 +7,8 @@ build/
 .DS_Store
 .externalNativeBuild/
 .cxx/
+
+# Chaves e segredos nunca vão para o repositório
+*.jks
+*.keystore
+keystore.properties
