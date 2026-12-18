@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "com.morfy3d.sintoniza"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.morfy3d.sintoniza"
