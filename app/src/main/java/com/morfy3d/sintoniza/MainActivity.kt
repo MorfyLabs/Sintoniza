@@ -211,6 +211,7 @@ private fun SintonizaApp() {
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var locationLabel by remember { mutableStateOf("Brasil") }
     var locationActive by remember { mutableStateOf(false) }
+    var locationCity by remember { mutableStateOf("") }
     var latitude by remember { mutableStateOf<Double?>(null) }
     var longitude by remember { mutableStateOf<Double?>(null) }
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -281,9 +282,10 @@ private fun SintonizaApp() {
                         scope.launch {
                             val resolved = reverseGeocode(context, location.latitude, location.longitude)
                             if (resolved != null) {
-                                selectedCountryCode = resolved.first
-                                selectedCountryName = resolved.second
-                                locationLabel = resolved.third.ifBlank { "Perto de você" }
+                                selectedCountryCode = resolved.code
+                                selectedCountryName = resolved.country
+                                locationCity = resolved.city
+                                locationLabel = resolved.city.ifBlank { resolved.state }.ifBlank { "Perto de você" }
                             }
                             loadKey++
                         }
@@ -332,7 +334,7 @@ private fun SintonizaApp() {
             when {
                 searchQuery.isNotBlank() -> repository.searchEverywhere(searchQuery)
                 latitude != null && longitude != null -> {
-                    val near = repository.getNearbyStations(latitude!!, longitude!!, selectedCountryCode, limit = 300)
+                    val near = repository.getNearbyStations(latitude!!, longitude!!, selectedCountryCode, locationCity)
                     if (near.isNotEmpty()) near else repository.getStations(countryCode = selectedCountryCode, limit = 100)
                 }
                 selectedTag.isNotBlank() -> repository.getStations(
@@ -808,8 +810,10 @@ private fun SintonizaApp() {
     }
 }
 
+private data class GeoPlace(val code: String, val country: String, val city: String, val state: String)
+
 @Suppress("DEPRECATION")
-private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double): Triple<String, String, String>? =
+private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double): GeoPlace? =
     withContext(Dispatchers.IO) {
         if (!Geocoder.isPresent()) return@withContext null
         runCatching {
@@ -818,8 +822,11 @@ private suspend fun reverseGeocode(context: Context, latitude: Double, longitude
             val code = address.countryCode.orEmpty().uppercase()
             if (code.length != 2) return@runCatching null
             val country = address.countryName.orEmpty().ifBlank { code }
-            val city = listOf(address.locality, address.adminArea).filterNotNull().filter { it.isNotBlank() }.distinct().joinToString(", ")
-            Triple(code, country, city)
+            val state = address.adminArea.orEmpty()
+            // Cidade de verdade: nunca usa o estado no lugar dela.
+            val city = listOf(address.locality, address.subAdminArea, address.subLocality)
+                .firstOrNull { !it.isNullOrBlank() && !it.equals(state, true) }.orEmpty()
+            GeoPlace(code, country, city, state)
         }.getOrNull()
     }
 
