@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.toHttpUrl
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -144,7 +145,7 @@ class RadioBrowserRepository {
         var lastError: Exception? = null
         for (mirror in mirrors) {
             try {
-                val urlBuilder = HttpUrl.get(mirror + path).newBuilder()
+                val urlBuilder = (mirror + path).toHttpUrl().newBuilder()
                 params.forEach { (key, value) -> urlBuilder.addQueryParameter(key, value) }
                 val request = Request.Builder()
                     .url(urlBuilder.build())
