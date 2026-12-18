@@ -1,43 +1,53 @@
 # Sintoniza
 
-Aplicativo de rádio online para Android TV, pensado para uso com controle remoto e para pessoas que precisam de uma interface clara, legível e simples.
+Aplicativo de rádio online **mobile-first**, feito para descobrir e ouvir estações do Brasil e do mundo. A experiência prioriza uma interface simples, legível e confortável para usar com uma mão, com botões grandes, busca direta e reprodução sempre acessível.
 
 ## Objetivo
 
-Abrir o aplicativo, escolher uma estação e ouvir. O Sintoniza combina descoberta por localização, busca global e reprodução em segundo plano.
+Abrir o aplicativo, encontrar uma rádio e ouvir. A descoberta deve priorizar estações próximas da localização da pessoa, sem limitar o catálogo ao município ou ao país.
 
-## Escopo inicial
+## Experiência do produto
 
-- Diretório internacional de estações via Radio-Browser.
-- Descoberta de rádios próximas por latitude/longitude, com alternativa por país quando a TV não disponibilizar localização.
-- Busca por nome, país, idioma e gênero.
-- Favoritos locais, sem exigir conta.
-- Reprodução de streams HTTP/HTTPS e HLS compatíveis com Android Media3.
-- Controles grandes e navegação por D-pad/controle remoto.
-- Serviço de reprodução em segundo plano com controles de mídia do Android.
+- Tela inicial vertical, pensada primeiro para celulares Android.
+- Identidade visual com amarelo como cor principal, fundo grafite e alto contraste.
+- Navegação inferior simples: Início, Explorar, Favoritos e Localização.
+- Busca por nome da estação, cidade, país, idioma e gênero musical.
+- Rádios próximas ordenadas por distância quando houver coordenadas disponíveis.
+- Catálogo global com filtros por país, idioma e gênero.
+- Favoritos armazenados localmente, sem exigir conta.
+- Player compacto persistente e tela de reprodução completa.
+- Acessibilidade: alvos de toque confortáveis, textos legíveis, descrição para leitores de tela e suporte a tamanhos de fonte maiores.
+
+## Localização e privacidade
+
+- Solicitar localização somente quando a pessoa pedir para encontrar rádios próximas.
+- Usar permissões do Android em tempo de execução; não bloquear o app quando a permissão for negada.
+- Quando GPS/rede não estiverem disponíveis, permitir escolher país ou navegar pelo catálogo global.
+- Calcular proximidade a partir das coordenadas da estação e da localização autorizada do aparelho.
+- Não manter histórico de localização. Preferir processar as coordenadas apenas para a consulta de descoberta.
+
+## Reprodução
+
+- AndroidX Media3 / ExoPlayer para streams de áudio compatíveis.
+- Suporte a URLs HTTP/HTTPS e HLS quando o formato e o servidor da estação permitirem.
+- Serviço de reprodução em segundo plano, notificação e controles de mídia do Android.
+- Tratamento de stream indisponível, timeout, reconexão e troca de estação.
+- Informar claramente quando a estação está carregando, tocando ou indisponível.
 
 ## Plataforma e arquitetura
 
-- Android TV, Kotlin e Jetpack Compose for TV.
-- AndroidX Media3/ExoPlayer para áudio.
-- Radio-Browser API como diretório de estações.
-- Camadas separadas para dados, reprodução e interface.
-
-## Privacidade
-
-A localização só deve ser usada após autorização do sistema. Se a pessoa negar a permissão ou a TV não possuir provedor de localização, o app continua funcionando com busca por país e pelo catálogo global.
+- Android nativo com Kotlin e Jetpack Compose + Material 3.
+- Camadas separadas para interface, domínio, catálogo e reprodução.
+- Radio-Browser como diretório inicial de estações, com possibilidade de adicionar outros provedores.
+- A experiência deverá ser adaptável a telas maiores e Android TV em uma etapa posterior; celular é a plataforma prioritária.
 
 ## Estado do projeto
 
-O repositório começou vazio. Esta primeira versão estabelece a fundação funcional do app; compilação e testes em dispositivo Android TV ainda precisam ser executados em CI/emulador e hardware real.
+O repositório começou vazio. Este README registra a direção do produto e os requisitos iniciais. O protótipo HTML de interface é demonstrativo: dados de estações, distância e reprodução ainda precisam ser conectados aos serviços reais. Compilação, testes automatizados e validação em aparelhos físicos ainda são necessários.
 
-## Desenvolvimento
+## Fonte de catálogo
 
-Abra o projeto no Android Studio e sincronize o Gradle. Requisitos de SDK e passos completos estão em [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-## Fontes de catálogo
-
-O Radio-Browser é um diretório comunitário e gratuito, sem garantia de disponibilidade contínua. As estações e os próprios streams são operados por terceiros. Uma estação aparecer no catálogo não garante que seu sinal esteja online o tempo todo.
+O Radio-Browser é um diretório comunitário. As estações e os streams são operados por terceiros; sua presença no catálogo não garante disponibilidade contínua nem autorização para redistribuição de conteúdo.
 
 - Documentação: https://docs.radio-browser.info/
-- Site: https://www.radio-browser.info/
+- Diretório: https://www.radio-browser.info/
