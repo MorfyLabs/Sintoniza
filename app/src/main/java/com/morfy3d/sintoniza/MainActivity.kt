@@ -192,6 +192,7 @@ private fun SintonizaApp() {
     var toastText by remember { mutableStateOf<String?>(null) }
     val fallbackQueue = remember { ArrayDeque<String>() }
     var fallbackStationId by remember { mutableStateOf<String?>(null) }
+    var reconnectAttempts by remember { mutableStateOf(0) }
     var favoriteIds by remember {
         mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().toSet())
     }
@@ -360,6 +361,7 @@ private fun SintonizaApp() {
         scope.launch {
             isBuffering = true
             fallbackStationId = null
+            reconnectAttempts = 0
             fallbackQueue.clear()
             runCatching { repository.countAndResolveStation(station) }
                 .onSuccess { stream ->
@@ -373,11 +375,11 @@ private fun SintonizaApp() {
         }
     }
 
-    fun tryFallback(error: androidx.media3.common.PlaybackException) {
+    fun tryFallback(reason: String) {
         val station = currentStation
         val player = controller
         if (station == null || player == null) {
-            announce("Essa rádio não conseguiu tocar (${error.errorCodeName}).")
+            announce("Essa rádio não conseguiu tocar ($reason).")
             return
         }
         scope.launch {
@@ -393,24 +395,56 @@ private fun SintonizaApp() {
                 playUri(station, next, player)
             } else {
                 isBuffering = false
-                announce("Essa rádio não conseguiu tocar (${error.errorCodeName}). Tente outra estação.")
+                announce("Essa rádio não conseguiu tocar ($reason). Tente outra estação.")
             }
         }
     }
 
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                if (playing) reconnectAttempts = 0
+            }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 isPlaying = false
-                tryFallback(error)
+                val player = controller
+                if (player != null && reconnectAttempts < 3) {
+                    // Queda no meio da transmissão: reconecta a mesma fonte antes de trocar de fonte.
+                    reconnectAttempts++
+                    isBuffering = true
+                    scope.launch {
+                        delay(1_200L * reconnectAttempts)
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.play()
+                    }
+                } else {
+                    tryFallback(error.errorCodeName)
+                }
             }
         }
         controller?.addListener(listener)
         onDispose { controller?.removeListener(listener) }
+    }
+
+    // Se o áudio travar (carregando por muito tempo), reconecta sozinho; no fim, tenta outra fonte.
+    LaunchedEffect(isBuffering, controller) {
+        var attempts = 0
+        while (isBuffering && controller != null && controller.playWhenReady && attempts < 3) {
+            delay(10_000)
+            if (controller.playbackState != Player.STATE_BUFFERING) break
+            attempts++
+            controller.seekToDefaultPosition()
+            controller.prepare()
+            controller.play()
+        }
+        if (attempts >= 3 && isBuffering && controller?.playbackState == Player.STATE_BUFFERING) {
+            tryFallback("sem resposta")
+        }
     }
 
     fun playStation(station: RadioStation) {
