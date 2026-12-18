@@ -705,18 +705,6 @@ private fun SintonizaApp() {
             Spacer(Modifier.height(16.dp))
           } }
         }
-
-                Spacer(Modifier.height(24.dp))
-                SectionHeader("Explore por região", "Ouça rádios de qualquer lugar", null, palette, null)
-                RegionCard(palette, onClick = {
-                    showCountryDialog = true
-                    if (countries.isEmpty()) scope.launch { countries = runCatching { repository.getCountries() }.getOrDefault(emptyList()) }
-                })
-            }
-            Spacer(Modifier.height(16.dp))
-          } }
-        }
-
         if (!keyboardOpen) Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
