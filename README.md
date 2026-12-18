@@ -1,54 +1,70 @@
 # Sintoniza
 
-Aplicativo de rádio online **mobile-first**, feito para descobrir e ouvir estações do Brasil e do mundo. A experiência prioriza uma interface simples, legível e confortável para usar com uma mão, com botões grandes, busca direta e reprodução sempre acessível.
+Aplicativo **Android nativo** para descobrir e ouvir rádios online do Brasil e do mundo. A interface foi reconstruída em Kotlin + Jetpack Compose para seguir a identidade visual aprovada: amarelo manteiga, verde-petróleo, verde-sálvia, fundo marfim, degradês suaves e modos claro/escuro.
 
-## Objetivo
+> O protótipo HTML aprovado anteriormente foi usado apenas como especificação visual. A interface do APK foi reconstruída em Compose nativo. O HTML não é empacotado nem carregado pelo aplicativo. O APK não usa WebView, navegador ou site hospedado.
 
-Abrir o aplicativo, encontrar uma rádio e ouvir. A descoberta deve priorizar estações próximas da localização da pessoa, sem limitar o catálogo ao município ou ao país.
+## Funcionalidades
 
-## Experiência do produto
+- Interface nativa Compose, vertical e otimizada para celular.
+- Ícone e nome próprios do aplicativo.
+- Tema claro, tema escuro e detecção inicial do tema do Android; a escolha manual fica salva localmente.
+- Busca global por nome, cidade/estado, país, idioma e tags.
+- Catálogo por país e catálogo mundial com paginação.
+- Categorias musicais (MPB, Pop, Sertanejo, Rock, Notícias e Religiosa).
+- Descoberta por localização autorizada, usando latitude/longitude das estações para calcular a distância no aparelho.
+- Favoritos locais, sem conta ou cadastro.
+- Reprodução com AndroidX Media3/ExoPlayer, serviço `MediaSessionService`, áudio em segundo plano e controles de mídia do Android.
+- Streams HTTP/HTTPS e HLS quando o formato e o servidor da estação oferecem suporte.
+- Tentativas em espelhos alternativos do diretório e mensagens para falhas de catálogo/reprodução.
+- GitHub Actions para executar testes unitários e gerar um APK de debug.
 
-- Tela inicial vertical, pensada primeiro para celulares Android.
-- Identidade visual retrô contemporânea: amarelo manteiga suave, verde-petróleo, verde sálvia e fundo marfim, com degradês tonais discretos e contraste confortável.
-- Modos claro e escuro com alternância manual, preferência salva no aparelho e detecção inicial do tema do sistema.
-- Navegação inferior simples: Início, Explorar, Favoritos e Localização.
-- Busca por nome da estação, cidade, país, idioma e gênero musical.
-- Rádios próximas ordenadas por distância quando houver coordenadas disponíveis.
-- Catálogo global com filtros por país, idioma e gênero.
-- Favoritos armazenados localmente, sem exigir conta.
-- Player compacto persistente e tela de reprodução completa.
-- Acessibilidade: alvos de toque confortáveis, textos legíveis, descrição para leitores de tela e suporte a tamanhos de fonte maiores.
+## Catálogo de rádios
+
+O Sintoniza usa o diretório comunitário Radio-Browser. O app consulta estações cadastradas e usa `url_resolved` quando disponível. O diretório oferece filtros por país, idioma, tag/gênero, coordenadas e UUID.
+
+**Limite importante:** nenhum diretório único consegue garantir literalmente todas as rádios existentes. O Sintoniza mostra estações públicas cadastradas no Radio-Browser; rádios não listadas, privadas, sem coordenadas ou com streams fora do ar podem não aparecer. Cada transmissão é operada por terceiros, então disponibilidade, qualidade, anúncios, direitos e compatibilidade variam por estação. O Radio-Browser é gratuito, mas não oferece garantia de disponibilidade contínua.
 
 ## Localização e privacidade
 
-- Solicitar localização somente quando a pessoa pedir para encontrar rádios próximas.
-- Usar permissões do Android em tempo de execução; não bloquear o app quando a permissão for negada.
-- Quando GPS/rede não estiverem disponíveis, permitir escolher país ou navegar pelo catálogo global.
-- Calcular proximidade a partir das coordenadas da estação e da localização autorizada do aparelho.
-- Não manter histórico de localização. Preferir processar as coordenadas apenas para a consulta de descoberta.
+- A localização só é solicitada quando a pessoa escolhe “Encontrar rádios próximas”.
+- O app continua funcionando sem permissão de localização, por país ou pelo catálogo mundial.
+- As coordenadas do aparelho são usadas localmente para calcular a distância até as estações; a consulta ao Radio-Browser usa o código do país e o filtro de estações com dados geográficos.
+- Favoritos e preferência de tema ficam no armazenamento local.
+- Não existe conta, login ou backend próprio nesta primeira versão.
 
-## Reprodução
+## Requisitos
 
-- AndroidX Media3 / ExoPlayer para streams de áudio compatíveis.
-- Suporte a URLs HTTP/HTTPS e HLS quando o formato e o servidor da estação permitirem.
-- Serviço de reprodução em segundo plano, notificação e controles de mídia do Android.
-- Tratamento de stream indisponível, timeout, reconexão e troca de estação.
-- Informar claramente quando a estação está carregando, tocando ou indisponível.
+- Android 8.0 (API 26) ou superior.
+- JDK 17, Android SDK Platform 37, Android Build Tools 37.0.0 e Gradle 9.9.3 para compilar.
 
-## Plataforma e arquitetura
+## Gerar o APK
 
-- Android nativo com Kotlin e Jetpack Compose + Material 3.
-- Camadas separadas para interface, domínio, catálogo e reprodução.
-- Radio-Browser como diretório inicial de estações, com possibilidade de adicionar outros provedores.
-- A experiência deverá ser adaptável a telas maiores e Android TV em uma etapa posterior; celular é a plataforma prioritária.
+Na raiz do projeto:
 
-## Estado do projeto
+```bash
+gradle --no-daemon testDebugUnitTest assembleDebug
+```
 
-O repositório começou vazio. Este README registra a direção do produto e os requisitos iniciais. O protótipo HTML de interface é demonstrativo: dados de estações, distância e reprodução ainda precisam ser conectados aos serviços reais. Compilação, testes automatizados e validação em aparelhos físicos ainda são necessários.
+APK de debug:
 
-## Fonte de catálogo
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-O Radio-Browser é um diretório comunitário. As estações e os streams são operados por terceiros; sua presença no catálogo não garante disponibilidade contínua nem autorização para redistribuição de conteúdo.
+O workflow `.github/workflows/android.yml` executa testes e compilação em cada push para `main` e publica o arquivo como artefato `Sintoniza-debug-apk` por 30 dias. O APK de debug serve para instalação e testes; uma versão de distribuição assinada exige uma chave de release configurada separadamente.
 
-- Documentação: https://docs.radio-browser.info/
-- Diretório: https://www.radio-browser.info/
+## Estrutura
+
+```text
+app/src/main/java/com/morfy3d/sintoniza/
+  MainActivity.kt                 # Interface e navegação Compose
+  data/RadioStation.kt            # Modelo e cálculo de distância
+  data/RadioBrowserRepository.kt  # Catálogo e pesquisa de estações
+  playback/PlaybackManager.kt     # Ligação com a sessão de mídia
+  playback/RadioPlaybackService.kt# Reprodução em segundo plano
+  ui/SintonizaPalette.kt          # Tokens de tema claro e escuro
+docs/
+  ARCHITECTURE.md
+  DESIGN_PARITY.md
+```

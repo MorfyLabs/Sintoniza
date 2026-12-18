@@ -1,0 +1,1143 @@
+package com.morfy3d.sintoniza
+
+import android.Manifest
+import android.content.Context
+import android.location.Geocoder
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import com.morfy3d.sintoniza.data.RadioBrowserRepository
+import com.morfy3d.sintoniza.data.RadioCountry
+import com.morfy3d.sintoniza.data.RadioStation
+import com.morfy3d.sintoniza.data.formatDistance
+import com.morfy3d.sintoniza.playback.PlaybackManager
+import com.morfy3d.sintoniza.ui.DarkPalette
+import com.morfy3d.sintoniza.ui.LightPalette
+import com.morfy3d.sintoniza.ui.SintonizaPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        PlaybackManager.connect(this)
+        setContent { SintonizaApp() }
+    }
+}
+
+private enum class MainTab(val label: String) {
+    HOME("Início"), EXPLORE("Explorar"), FAVORITES("Favoritos"), LOCATION("Localização")
+}
+
+@Composable
+private fun SintonizaApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("sintoniza", Context.MODE_PRIVATE) }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    var themeOverride by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    val isDark = when (themeOverride) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+    val palette = if (isDark) DarkPalette else LightPalette
+
+    androidx.compose.runtime.SideEffect {
+        val color = if (isDark) android.graphics.Color.rgb(21, 28, 25) else android.graphics.Color.rgb(244, 240, 229)
+        windowColorUpdate(context, color, isDark)
+    }
+
+    val repository = remember { RadioBrowserRepository() }
+    val scope = rememberCoroutineScope()
+    val controller = PlaybackManager.controller
+
+    var selectedTab by remember { mutableStateOf(MainTab.HOME) }
+    var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
+    var countries by remember { mutableStateOf<List<RadioCountry>>(emptyList()) }
+    var selectedCountryCode by remember { mutableStateOf("BR") }
+    var selectedCountryName by remember { mutableStateOf("Brasil") }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedTag by remember { mutableStateOf("") }
+    var heading by remember { mutableStateOf("Perto de você") }
+    var subheading by remember { mutableStateOf("Estações para ouvir agora") }
+    var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var hasMore by remember { mutableStateOf(true) }
+    var page by remember { mutableStateOf(0) }
+    var loadKey by remember { mutableStateOf(0) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var locationLabel by remember { mutableStateOf("Brasil") }
+    var locationActive by remember { mutableStateOf(false) }
+    var latitude by remember { mutableStateOf<Double?>(null) }
+    var longitude by remember { mutableStateOf<Double?>(null) }
+    var showLocationDialog by remember { mutableStateOf(false) }
+    var showCountryDialog by remember { mutableStateOf(false) }
+    var countrySearch by remember { mutableStateOf("") }
+    var currentStation by remember { mutableStateOf<RadioStation?>(null) }
+    var pendingStation by remember { mutableStateOf<RadioStation?>(null) }
+    var showNowPlaying by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(controller?.isPlaying == true) }
+    var isBuffering by remember { mutableStateOf(controller?.playbackState == Player.STATE_BUFFERING) }
+    var toastText by remember { mutableStateOf<String?>(null) }
+    var favoriteIds by remember {
+        mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().toSet())
+    }
+
+    fun announce(message: String) {
+        toastText = message
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun saveFavorites(next: Set<String>) {
+        favoriteIds = next
+        prefs.edit().putStringSet("favorites", next.toSet()).apply()
+    }
+
+    fun selectCountry(country: RadioCountry?) {
+        selectedCountryCode = country?.code.orEmpty()
+        selectedCountryName = country?.name ?: "Mundo"
+        locationLabel = selectedCountryName
+        locationActive = false
+        latitude = null
+        longitude = null
+        page = 0
+        selectedTag = ""
+        searchQuery = ""
+        heading = if (country == null) "Rádios do mundo" else "Rádios de ${country.name}"
+        subheading = "Estações disponíveis no catálogo"
+        selectedTab = MainTab.EXPLORE
+        showCountryDialog = false
+        loadKey++
+    }
+
+    fun beginLocationLookup() {
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            showLocationDialog = true
+        } else {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            val token = CancellationTokenSource()
+            client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                .addOnSuccessListener { location ->
+                    if (location != null) {
+                        latitude = location.latitude
+                        longitude = location.longitude
+                        locationActive = true
+                        locationLabel = "Perto de você"
+                        selectedTab = MainTab.HOME
+                        heading = "Perto de você"
+                        subheading = "Rádios próximas da sua localização"
+                        selectedTag = ""
+                        searchQuery = ""
+                        page = 0
+                        scope.launch {
+                            val resolved = reverseGeocode(context, location.latitude, location.longitude)
+                            if (resolved != null) {
+                                selectedCountryCode = resolved.first
+                                selectedCountryName = resolved.second
+                                locationLabel = resolved.third.ifBlank { "Perto de você" }
+                            }
+                            loadKey++
+                        }
+                        announce("Localização encontrada")
+                    } else {
+                        announce("Não consegui obter a localização. Verifique o GPS do aparelho.")
+                    }
+                }
+                .addOnFailureListener { announce("Não foi possível acessar a localização.") }
+        }
+    }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val allowed = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (allowed) beginLocationLookup() else announce("Sem localização? Tudo bem. Você ainda pode explorar as rádios por país.")
+        showLocationDialog = false
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { repository.getCountries() }.onSuccess { countries = it }
+    }
+
+    LaunchedEffect(searchQuery, selectedTag, selectedCountryCode, selectedTab, latitude, longitude, page, loadKey, favoriteIds) {
+        if (selectedTab == MainTab.LOCATION) return@LaunchedEffect
+        if (selectedTab == MainTab.FAVORITES) {
+            loading = true
+            errorMessage = null
+            val favorites = favoriteIds.toList()
+            stations = if (favorites.isEmpty()) emptyList() else runCatching {
+                repository.getStationsByIds(favorites)
+            }.getOrElse { emptyList() }
+            heading = "Suas favoritas"
+            subheading = if (stations.isEmpty()) "Suas rádios preferidas ficam aqui" else "${stations.size} estação(ões) salvas"
+            loading = false
+            return@LaunchedEffect
+        }
+
+        if (page == 0) loading = true else loadingMore = true
+        errorMessage = null
+        delay(if (searchQuery.isBlank()) 100 else 350)
+        runCatching {
+            when {
+                searchQuery.isNotBlank() -> repository.searchEverywhere(searchQuery)
+                latitude != null && longitude != null -> {
+                    val near = repository.getNearbyStations(latitude!!, longitude!!, selectedCountryCode, limit = 2000)
+                    if (near.isNotEmpty()) near else repository.getStations(countryCode = selectedCountryCode, limit = 100)
+                }
+                selectedTag.isNotBlank() -> repository.getStations(
+                    countryCode = selectedCountryCode,
+                    tag = selectedTag,
+                    offset = page * 50,
+                    limit = 50
+                )
+                selectedCountryCode.isBlank() -> repository.getGlobalStations(offset = page * 50, limit = 50)
+                else -> repository.getStations(
+                    countryCode = selectedCountryCode,
+                    offset = page * 50,
+                    limit = 50
+                )
+            }
+        }.onSuccess { result ->
+            if (page == 0) stations = result else stations = (stations + result).distinctBy { it.id }
+            hasMore = when {
+                searchQuery.isNotBlank() -> false
+                latitude != null && longitude != null -> false
+                else -> result.size >= 50
+            }
+            if (result.isEmpty() && page == 0) {
+                errorMessage = "Não encontrei estações com esse filtro. Tente outro nome, país ou estilo."
+            }
+        }.onFailure { error ->
+            if (page == 0) stations = emptyList()
+            errorMessage = error.message ?: "Não foi possível carregar as rádios."
+            hasMore = false
+        }
+        loading = false
+        loadingMore = false
+    }
+
+    DisposableEffect(controller) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                isPlaying = false
+                isBuffering = false
+                announce("Essa rádio não conseguiu tocar. Tente outra estação.")
+            }
+        }
+        controller?.addListener(listener)
+        onDispose { controller?.removeListener(listener) }
+    }
+
+    fun startStationPlayback(station: RadioStation, player: MediaController) {
+        scope.launch {
+            isBuffering = true
+            runCatching { repository.countAndResolveStation(station) }
+                .onSuccess { stream ->
+                    val metadata = MediaMetadata.Builder()
+                        .setTitle(station.name)
+                        .setArtist(station.subtitle)
+                        .setArtworkUri(station.favicon.takeIf { it.startsWith("http") }?.let(android.net.Uri::parse))
+                        .build()
+                    val mediaItem = MediaItem.Builder()
+                        .setMediaId(station.id)
+                        .setUri(stream)
+                        .setMediaMetadata(metadata)
+                        .build()
+                    player.setMediaItem(mediaItem)
+                    player.prepare()
+                    player.play()
+                    announce("Conectando a ${station.name}")
+                }
+                .onFailure {
+                    isBuffering = false
+                    announce("Não consegui iniciar essa rádio. Tente outra estação.")
+                }
+        }
+    }
+
+    fun playStation(station: RadioStation) {
+        currentStation = station
+        val player = controller
+        if (player == null) {
+            pendingStation = station
+            PlaybackManager.connect(context)
+            announce("Preparando o player")
+            return
+        }
+        startStationPlayback(station, player)
+    }
+
+    LaunchedEffect(controller, pendingStation) {
+        val pending = pendingStation
+        val player = controller
+        if (pending != null && player != null) {
+            pendingStation = null
+            startStationPlayback(pending, player)
+        }
+    }
+
+    fun togglePlayback() {
+        val player = controller
+        if (player == null) {
+            PlaybackManager.connect(context)
+            announce("Preparando o player")
+        } else if (player.isPlaying) {
+            player.pause()
+        } else if (currentStation != null) {
+            player.play()
+        } else {
+            announce("Escolha uma rádio para começar a ouvir")
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(palette.background)) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 520.dp)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 178.dp)
+        ) {
+            Header(
+                palette = palette,
+                isDark = isDark,
+                locationLabel = locationLabel,
+                onThemeClick = {
+                    val next = if (isDark) "light" else "dark"
+                    themeOverride = next
+                    prefs.edit().putString("theme", next).apply()
+                },
+                onLocationClick = { showLocationDialog = true }
+            )
+
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.padding(start = 1.dp, end = 1.dp, bottom = 17.dp)) {
+                Text(
+                    "BEM-VINDO AO SINTONIZA",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.2.sp
+                )
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append("O que você quer ")
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.petrol))
+                        append("ouvir")
+                        pop()
+                        append(" hoje?")
+                    },
+                    color = palette.text,
+                    fontSize = 29.sp,
+                    lineHeight = 33.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1.15).sp
+                )
+            }
+
+            SearchField(
+                query = searchQuery,
+                palette = palette,
+                onQueryChange = { value ->
+                    selectedTab = MainTab.EXPLORE
+                    searchQuery = value
+                    page = 0
+                    selectedTag = ""
+                    heading = if (value.isBlank()) "Perto de você" else "Resultados da busca"
+                    subheading = if (value.isBlank()) "Estações para ouvir agora" else "Buscando no catálogo internacional"
+                }
+            )
+
+            if (selectedTab != MainTab.FAVORITES) {
+                HeroCard(palette = palette, onDiscover = {
+                    beginLocationLookup()
+                })
+            }
+
+            Spacer(Modifier.height(27.dp))
+            SectionHeader(
+                title = when (selectedTab) {
+                    MainTab.FAVORITES -> "Suas favoritas"
+                    MainTab.EXPLORE -> if (searchQuery.isBlank()) "Explore as rádios" else "Resultados da busca"
+                    else -> heading
+                },
+                subtitle = when {
+                    selectedTab == MainTab.FAVORITES -> "Estações que você salvou"
+                    searchQuery.isNotBlank() -> "Nome, cidade, país, idioma ou estilo"
+                    locationActive -> "Estações ordenadas pela distância"
+                    selectedCountryCode.isBlank() -> "Catálogo internacional"
+                    else -> "${if (selectedTab == MainTab.EXPLORE) "Seleção atual · " else ""}$selectedCountryName · estações para ouvir agora"
+                },
+                action = if (selectedTab == MainTab.FAVORITES) null else "Ver todas",
+                palette = palette,
+                onAction = {
+                    selectedTab = MainTab.EXPLORE
+                    selectedTag = ""
+                    searchQuery = ""
+                    selectedCountryCode = ""
+                    selectedCountryName = "Mundo"
+                    heading = "Todas as rádios"
+                    subheading = "Catálogo internacional"
+                    page = 0
+                    loadKey++
+                }
+            )
+
+            when {
+                loading -> Box(Modifier.fillMaxWidth().padding(vertical = 34.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = palette.petrol, strokeWidth = 3.dp)
+                }
+                stations.isEmpty() -> EmptyState(
+                    palette = palette,
+                    text = errorMessage ?: if (selectedTab == MainTab.FAVORITES) "Toque na estrela de uma rádio para guardá-la aqui." else "Não há rádios para mostrar com esse filtro.",
+                    onRetry = { page = 0; loadKey++ }
+                )
+                else -> Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    stations.forEach { station ->
+                        StationCard(
+                            station = station,
+                            palette = palette,
+                            isFavorite = station.id in favoriteIds,
+                            isCurrent = currentStation?.id == station.id,
+                            onSelect = { playStation(station) },
+                            onFavorite = {
+                                val next = favoriteIds.toMutableSet()
+                                if (!next.add(station.id)) next.remove(station.id)
+                                saveFavorites(next)
+                                announce(if (station.id in next) "Adicionada aos favoritos" else "Removida dos favoritos")
+                            }
+                        )
+                    }
+                    if (hasMore && selectedTab != MainTab.FAVORITES) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable {
+                                page += 1
+                            },
+                            shape = RoundedCornerShape(15.dp),
+                            color = palette.surface2,
+                            border = BorderStroke(1.dp, palette.line)
+                        ) {
+                            Row(Modifier.padding(15.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                if (loadingMore) CircularProgressIndicator(Modifier.size(17.dp), color = palette.petrol, strokeWidth = 2.dp)
+                                else Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.petrol, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (loadingMore) "Carregando..." else "Carregar mais rádios", color = palette.petrolDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (selectedTab != MainTab.FAVORITES && searchQuery.isBlank()) {
+                Spacer(Modifier.height(27.dp))
+                SectionHeader("Escolha seu estilo", "Encontre uma rádio do seu jeito", null, palette, null)
+                GenreRow(palette) { label, tag ->
+                    selectedTab = MainTab.EXPLORE
+                    selectedTag = tag
+                    searchQuery = ""
+                    page = 0
+                    heading = "Rádios de $label"
+                    subheading = "Seleção por estilo musical"
+                    loadKey++
+                }
+
+                Spacer(Modifier.height(24.dp))
+                SectionHeader("Explore por região", "Ouça rádios de qualquer lugar", null, palette, null)
+                RegionCard(palette, onClick = {
+                    showCountryDialog = true
+                    if (countries.isEmpty()) scope.launch { countries = runCatching { repository.getCountries() }.getOrDefault(emptyList()) }
+                })
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+        ) {
+            MiniPlayer(
+                station = currentStation,
+                palette = palette,
+                playing = isPlaying,
+                buffering = isBuffering,
+                isFavorite = currentStation?.id?.let { it in favoriteIds } == true,
+                onFavorite = {
+                    val id = currentStation?.id
+                    if (id == null) announce("Escolha uma rádio primeiro") else {
+                        val next = favoriteIds.toMutableSet()
+                        if (!next.add(id)) next.remove(id)
+                        saveFavorites(next)
+                    }
+                },
+                onPlayPause = { togglePlayback() },
+                onOpen = { if (currentStation != null) showNowPlaying = true }
+            )
+            BottomNavigation(
+                selected = selectedTab,
+                palette = palette,
+                onSelect = { tab ->
+                    selectedTab = tab
+                    when (tab) {
+                        MainTab.HOME -> {
+                            searchQuery = ""; selectedTag = ""; page = 0
+                            heading = if (locationActive) "Perto de você" else "Rádios populares no Brasil"
+                            loadKey++
+                        }
+                        MainTab.EXPLORE -> {
+                            searchQuery = ""; selectedTag = ""; page = 0
+                            heading = "Explore as rádios"; loadKey++
+                        }
+                        MainTab.FAVORITES -> { page = 0; loadKey++ }
+                        MainTab.LOCATION -> { selectedTab = MainTab.HOME; showLocationDialog = true }
+                    }
+                }
+            )
+        }
+    }
+
+    if (showLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationDialog = false },
+            containerColor = palette.surface,
+            titleContentColor = palette.text,
+            textContentColor = palette.muted,
+            title = { Text("Rádios perto de você", fontWeight = FontWeight.ExtraBold) },
+            text = { Text("Use a localização do celular para encontrar estações próximas. Você também pode continuar explorando o catálogo sem compartilhar sua localização.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }) { Text("Usar minha localização", color = palette.petrolDark, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showLocationDialog = false
+                        selectCountry(RadioCountry("Brasil", "BR", 0))
+                    }) { Text("Ver rádios do Brasil", color = palette.petrol) }
+                    TextButton(onClick = { showLocationDialog = false }) { Text("Agora não", color = palette.muted) }
+                }
+            }
+        )
+    }
+
+    if (showCountryDialog) {
+        CountryPickerDialog(
+            countries = countries,
+            query = countrySearch,
+            palette = palette,
+            onQueryChange = { countrySearch = it },
+            onDismiss = { showCountryDialog = false; countrySearch = "" },
+            onSelect = { country -> countrySearch = ""; selectCountry(country) }
+        )
+    }
+
+    if (showNowPlaying && currentStation != null) {
+        NowPlayingDialog(
+            station = currentStation!!,
+            palette = palette,
+            playing = isPlaying,
+            buffering = isBuffering,
+            isFavorite = currentStation!!.id in favoriteIds,
+            onPlayPause = { togglePlayback() },
+            onFavorite = {
+                val id = currentStation!!.id
+                val next = favoriteIds.toMutableSet()
+                if (!next.add(id)) next.remove(id)
+                saveFavorites(next)
+            },
+            onDismiss = { showNowPlaying = false }
+        )
+    }
+}
+
+@Suppress("DEPRECATION")
+private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double): Triple<String, String, String>? =
+    withContext(Dispatchers.IO) {
+        if (!Geocoder.isPresent()) return@withContext null
+        runCatching {
+            val address = Geocoder(context, Locale.getDefault()).getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                ?: return@runCatching null
+            val code = address.countryCode.orEmpty().uppercase()
+            if (code.length != 2) return@runCatching null
+            val country = address.countryName.orEmpty().ifBlank { code }
+            val city = listOf(address.locality, address.adminArea).filterNotNull().filter { it.isNotBlank() }.distinct().joinToString(", ")
+            Triple(code, country, city)
+        }.getOrNull()
+    }
+
+private fun windowColorUpdate(context: Context, color: Int, dark: Boolean) {
+    val activity = context as? ComponentActivity ?: return
+    activity.window.statusBarColor = color
+    activity.window.navigationBarColor = color
+    WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
+    }
+}
+
+@Composable
+private fun Header(
+    palette: SintonizaPalette,
+    isDark: Boolean,
+    locationLabel: String,
+    onThemeClick: () -> Unit,
+    onLocationClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier.size(42.dp).shadow(8.dp, RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFF0DDA8), Color(0xFFE5CB88), palette.sage))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Radio, contentDescription = null, tint = palette.petrolDark, modifier = Modifier.size(25.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("sintoniza", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.9).sp)
+                Text(".", color = palette.petrol, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(
+                onClick = onThemeClick,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(palette.surface)
+            ) {
+                Icon(if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, contentDescription = "Alternar tema", tint = palette.text, modifier = Modifier.size(19.dp))
+            }
+            Surface(
+                modifier = Modifier.height(40.dp).widthIn(max = 155.dp).clickable(onClick = onLocationClick),
+                shape = RoundedCornerShape(14.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.line),
+                shadowElevation = 2.dp
+            ) {
+                Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.petrol, modifier = Modifier.size(16.dp))
+                    Text(locationLabel, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange: (String) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(17.dp),
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.line),
+        modifier = Modifier.fillMaxWidth().height(54.dp),
+        shadowElevation = 2.dp
+    ) {
+        Row(Modifier.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
+                decorationBox = { inner ->
+                    Box {
+                        if (query.isEmpty()) Text("Buscar rádio, cidade ou estilo...", color = palette.soft, fontSize = 14.sp)
+                        inner()
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                    Text("×", color = palette.muted, fontSize = 23.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(palette: SintonizaPalette, onDiscover: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 202.dp).clip(RoundedCornerShape(25.dp))
+            .background(Brush.linearGradient(listOf(palette.heroStart, palette.heroMiddle, palette.heroEnd)))
+            .shadow(10.dp, RoundedCornerShape(25.dp))
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val center = Offset(size.width + 8.dp.toPx(), size.height - 18.dp.toPx())
+            listOf(0f, 18f, 38f, 61f).forEachIndexed { index, radius ->
+                drawCircle(
+                    color = Color(0x44314F49).copy(alpha = 0.14f - index * 0.025f),
+                    radius = (116 + radius).dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            val discCenter = Offset(size.width - 67.dp.toPx(), size.height - 48.dp.toPx())
+            drawCircle(Color(0xFF456B63).copy(alpha = 0.78f), radius = 12.dp.toPx(), center = discCenter)
+            listOf(24f, 38f, 54f, 70f).forEachIndexed { index, radius ->
+                drawCircle(Color(0xFF315D58).copy(alpha = 0.56f - index * 0.07f), radius.dp.toPx(), discCenter, style = Stroke(1.4.dp.toPx()))
+            }
+            drawCircle(Color.White.copy(alpha = 0.24f), 1.dp.toPx(), discCenter, style = Stroke(1.dp.toPx()))
+        }
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 23.dp).widthIn(max = 270.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(palette.petrolDark))
+                Text("SUA REGIÃO, SUA MÚSICA", color = if (palette == DarkPalette) palette.yellow else Color(0xFF5C7160), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Tem sempre uma boa rádio por perto.", color = if (palette == DarkPalette) Color(0xFFF7F3E6) else Color(0xFF304840), fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Descubra estações da sua cidade e encontre novos sons pelo mundo.", color = if (palette == DarkPalette) Color(0xFFD9DDCF) else Color(0xFF52665A), fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(15.dp))
+            Surface(
+                modifier = Modifier.clickable(onClick = onDiscover),
+                shape = RoundedCornerShape(12.dp),
+                color = if (palette == DarkPalette) palette.yellow else palette.petrolDark,
+                shadowElevation = 4.dp
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = if (palette == DarkPalette) Color(0xFF293A32) else palette.cream, modifier = Modifier.size(15.dp))
+                    Text("Encontrar rádios próximas", color = if (palette == DarkPalette) Color(0xFF293A32) else palette.cream, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    subtitle: String,
+    action: String?,
+    palette: SintonizaPalette,
+    onAction: (() -> Unit)?
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp).padding(bottom = 13.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = palette.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = palette.muted, fontSize = 12.sp)
+        }
+        if (action != null && onAction != null) {
+            Text(action, color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clickable(onClick = onAction).padding(start = 8.dp, bottom = 3.dp))
+        }
+    }
+}
+
+@Composable
+private fun StationCard(
+    station: RadioStation,
+    palette: SintonizaPalette,
+    isFavorite: Boolean,
+    isCurrent: Boolean,
+    onSelect: () -> Unit,
+    onFavorite: () -> Unit
+) {
+    val artColors = listOf(
+        listOf(Color(0xFFF2E0AB), Color(0xFFE4CC8D), Color(0xFF34483F)),
+        listOf(Color(0xFFE6C49B), Color(0xFF654C37), Color(0xFF654C37)),
+        listOf(Color(0xFFD9A99A), Color(0xFF5A3934), Color(0xFF5A3934)),
+        listOf(Color(0xFFA9C4C4), Color(0xFF315B5C), Color(0xFF315B5C)),
+        listOf(Color(0xFFB8C9B7), Color(0xFF3C5C4C), Color(0xFF3C5C4C)),
+        listOf(Color(0xFFC9BDD0), Color(0xFF55465D), Color(0xFF55465D))
+    )
+    val colors = artColors[(station.id.hashCode().ushr(1)) % artColors.size]
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
+        shape = RoundedCornerShape(18.dp),
+        color = palette.surface,
+        border = BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) palette.petrol.copy(alpha = 0.55f) else palette.line),
+        shadowElevation = 2.dp
+    ) {
+        Row(Modifier.defaultMinSize(minHeight = 77.dp).padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(colors.take(2))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(station.initials, color = colors[2], fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp, maxLines = 1)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Text(station.name, color = palette.text, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(5.dp))
+                Text(station.subtitle, color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                val distanceText = station.distanceKm?.let(::formatDistance)
+                    ?: listOf(station.genreLabel, station.countryCode.takeIf { it.isNotBlank() }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+                Text("●  $distanceText", color = palette.petrol, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(
+                    onClick = onFavorite,
+                    modifier = Modifier.size(37.dp).clip(RoundedCornerShape(13.dp)).background(if (isFavorite) palette.yellowWash else palette.surface2)
+                ) {
+                    Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", tint = if (isFavorite) Color(0xFFA77E32) else palette.muted, modifier = Modifier.size(17.dp))
+                }
+                IconButton(
+                    onClick = onSelect,
+                    modifier = Modifier.size(37.dp).clip(RoundedCornerShape(13.dp)).background(palette.yellow)
+                ) {
+                    Icon(if (isCurrent) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow, contentDescription = "Tocar ${station.name}", tint = Color(0xFF3D4A3D), modifier = Modifier.size(19.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreRow(palette: SintonizaPalette, onSelect: (String, String) -> Unit) {
+    val genres = listOf(
+        Triple("🎶", "MPB", "mpb"),
+        Triple("⭐", "Pop", "pop"),
+        Triple("🤠", "Sertanejo", "sertanejo"),
+        Triple("🎸", "Rock", "rock"),
+        Triple("📰", "Notícias", "news"),
+        Triple("🙏", "Religiosa", "gospel")
+    )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        genres.forEach { (emoji, label, tag) ->
+            Surface(
+                modifier = Modifier.clickable { onSelect(label, tag) },
+                shape = RoundedCornerShape(14.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.line)
+            ) {
+                Row(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(emoji, fontSize = 15.sp)
+                    Text(label, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegionCard(palette: SintonizaPalette, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(19.dp),
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.line),
+        shadowElevation = 2.dp
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(palette.yellowWash, palette.sage.copy(alpha = 0.45f)))), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Public, contentDescription = null, tint = palette.petrolDark, modifier = Modifier.size(21.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Rádios do Brasil e do mundo", color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Descubra novas estações por país, idioma ou cidade.", color = palette.muted, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+            Icon(Icons.Rounded.ArrowForward, contentDescription = "Explorar regiões", tint = palette.muted, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(palette: SintonizaPalette, text: String, onRetry: () -> Unit) {
+    Surface(shape = RoundedCornerShape(17.dp), color = palette.surface, border = BorderStroke(1.dp, palette.line), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.Radio, contentDescription = null, tint = palette.muted, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.height(9.dp))
+            Text(text, color = palette.muted, fontSize = 13.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("Tentar novamente", color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onRetry).padding(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(
+    station: RadioStation?,
+    palette: SintonizaPalette,
+    playing: Boolean,
+    buffering: Boolean,
+    isFavorite: Boolean,
+    onFavorite: () -> Unit,
+    onPlayPause: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val playerTitle = station?.name ?: "Escolha uma rádio"
+    val playerSubtitle = station?.subtitle ?: "Seu som começa aqui"
+    val playerInitials = station?.initials ?: "♪"
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp).padding(bottom = 9.dp)
+            .shadow(13.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(palette.miniStart, palette.miniMiddle, palette.miniEnd)))
+            .clickable(onClick = onOpen)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Color(0xFFF1DFA9), Color(0xFFE1C986)))), contentAlignment = Alignment.Center) {
+            Text(playerInitials, color = Color(0xFF3B5145), fontSize = 15.sp, fontWeight = FontWeight.Black)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(playerTitle, color = palette.onMiniPlayer, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(playerSubtitle, color = palette.onMiniPlayer.copy(alpha = 0.76f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = palette.yellow, modifier = Modifier.size(13.dp))
+                Text(when { buffering -> "CONECTANDO"; playing -> "TOCANDO AGORA"; else -> "PRONTO PARA OUVIR" }, color = palette.onMiniPlayer.copy(alpha = 0.86f), fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+            }
+        }
+        IconButton(onClick = onFavorite, modifier = Modifier.size(36.dp)) {
+            Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Favoritar rádio atual", tint = if (isFavorite) palette.yellow else Color(0xFFE9F0E6), modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = onPlayPause, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(palette.yellow)) {
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) "Pausar" else "Reproduzir", tint = Color(0xFF293A32), modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+@Composable
+private fun BottomNavigation(selected: MainTab, palette: SintonizaPalette, onSelect: (MainTab) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = palette.navSurface,
+        border = BorderStroke(1.dp, palette.line),
+        shadowElevation = 8.dp
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            MainTab.entries.forEach { tab ->
+                val active = selected == tab
+                val icon = when (tab) {
+                    MainTab.HOME -> Icons.Rounded.Home
+                    MainTab.EXPLORE -> Icons.Rounded.Explore
+                    MainTab.FAVORITES -> Icons.Rounded.Star
+                    MainTab.LOCATION -> Icons.Rounded.LocationOn
+                }
+                Column(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                        .background(if (active) palette.sage.copy(alpha = 0.20f) else Color.Transparent)
+                        .clickable { onSelect(tab) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(icon, contentDescription = null, tint = if (active) palette.petrolDark else palette.muted, modifier = Modifier.size(19.dp))
+                    Text(tab.label, color = if (active) palette.petrolDark else palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountryPickerDialog(
+    countries: List<RadioCountry>,
+    query: String,
+    palette: SintonizaPalette,
+    onQueryChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSelect: (RadioCountry?) -> Unit
+) {
+    val filtered = countries.filter { it.name.contains(query, true) || it.code.contains(query, true) }.take(100)
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = palette.surface, modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp)) {
+            Column(Modifier.padding(20.dp)) {
+                Text("Explore por região", color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(6.dp))
+                Text("Escolha um país ou abra o catálogo inteiro.", color = palette.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(14.dp))
+                SearchField(query, palette, onQueryChange)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.surface2).clickable { onSelect(null) }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Public, contentDescription = null, tint = palette.petrol)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Mundo inteiro", color = palette.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = palette.muted, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(filtered, key = { it.code }) { country ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onSelect(country) }.padding(vertical = 10.dp, horizontal = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(country.name, color = palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text("${country.stationCount}", color = palette.muted, fontSize = 11.sp)
+                        }
+                        Divider(color = palette.line)
+                    }
+                    if (filtered.isEmpty()) item { Text("Nenhum país encontrado.", color = palette.muted, modifier = Modifier.padding(14.dp)) }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Fechar", color = palette.petrol) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingDialog(
+    station: RadioStation,
+    palette: SintonizaPalette,
+    playing: Boolean,
+    buffering: Boolean,
+    isFavorite: Boolean,
+    onPlayPause: () -> Unit,
+    onFavorite: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(28.dp), color = palette.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("TOCANDO NO SINTONIZA", color = palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Text("×", color = palette.muted, fontSize = 24.sp) }
+                }
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.size(164.dp).clip(RoundedCornerShape(31.dp)).background(Brush.linearGradient(listOf(palette.yellow, palette.sage))), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        listOf(26f, 48f, 70f).forEach { radius -> drawCircle(palette.petrolDark.copy(alpha = 0.35f), radius.dp.toPx(), style = Stroke(2.dp.toPx())) }
+                        drawCircle(palette.petrolDark, 7.dp.toPx())
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                Text(station.name, color = palette.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                Text(station.subtitle, color = palette.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                if (station.tags.isNotBlank()) {
+                    Spacer(Modifier.height(5.dp))
+                    Text(station.tags, color = palette.petrol, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(23.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                    IconButton(onClick = onFavorite, modifier = Modifier.size(48.dp)) {
+                        Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Favoritar", tint = if (isFavorite) palette.red else palette.petrol, modifier = Modifier.size(24.dp))
+                    }
+                    IconButton(onClick = onPlayPause, modifier = Modifier.size(66.dp).clip(CircleShape).background(palette.yellow)) {
+                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) "Pausar" else "Reproduzir", tint = palette.petrolDark, modifier = Modifier.size(34.dp))
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Fechar player", tint = palette.muted, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Spacer(Modifier.height(9.dp))
+                Text(when { buffering -> "Conectando à transmissão..."; playing -> "Transmitindo ao vivo"; else -> "Reprodução pausada" }, color = palette.muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
