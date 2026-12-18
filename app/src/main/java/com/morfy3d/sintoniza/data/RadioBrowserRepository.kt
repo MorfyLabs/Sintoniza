@@ -168,7 +168,7 @@ class RadioBrowserRepository {
     private fun requestObject(path: String, params: Map<String, String>): JSONObject? {
         for (mirror in mirrors) {
             try {
-                val urlBuilder = HttpUrl.get(mirror + path).newBuilder()
+                val urlBuilder = (mirror + path).toHttpUrl().newBuilder()
                 params.forEach { (key, value) -> urlBuilder.addQueryParameter(key, value) }
                 val request = Request.Builder()
                     .url(urlBuilder.build())
