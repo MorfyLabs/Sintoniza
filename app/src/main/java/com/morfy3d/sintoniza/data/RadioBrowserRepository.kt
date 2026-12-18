@@ -138,6 +138,38 @@ class RadioBrowserRepository {
         resolvePlaylist(station.streamUrl)
     }
 
+    /** Outras fontes para a mesma rádio, usadas quando o stream principal não toca. */
+    suspend fun alternativeStreams(station: RadioStation): List<String> = withContext(Dispatchers.IO) {
+        val original = station.streamUrl
+        val swapped = when {
+            original.startsWith("https://", true) -> "http://" + original.substring(8)
+            original.startsWith("http://", true) -> "https://" + original.substring(7)
+            else -> null
+        }
+        fun norm(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
+        val target = norm(station.name)
+        val similar = runCatching {
+            requestArray(
+                "/json/stations/search",
+                buildMap {
+                    put("name", station.name)
+                    if (station.countryCode.isNotBlank()) put("countrycode", station.countryCode)
+                    put("hidebroken", "true")
+                    put("order", "clickcount")
+                    put("reverse", "true")
+                    put("limit", "12")
+                }
+            )
+        }.getOrDefault(emptyList())
+            .filter { it.id != station.id && norm(it.name).let { n -> n == target || n.contains(target) || target.contains(n) } }
+            .map { it.streamUrl }
+        (listOfNotNull(swapped) + similar)
+            .filter { it.isNotBlank() && !it.equals(original, true) }
+            .distinct()
+            .take(5)
+            .map { resolvePlaylist(it) }
+    }
+
     // Alguns cadastros apontam para playlists (.pls, .m3u, .asx) em vez do stream; o player não as abre.
     private fun resolvePlaylist(url: String): String {
         val lower = url.substringBefore('?').lowercase()

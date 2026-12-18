@@ -190,6 +190,8 @@ private fun SintonizaApp() {
     var isPlaying by remember { mutableStateOf(controller?.isPlaying == true) }
     var isBuffering by remember { mutableStateOf(controller?.playbackState == Player.STATE_BUFFERING) }
     var toastText by remember { mutableStateOf<String?>(null) }
+    val fallbackQueue = remember { ArrayDeque<String>() }
+    var fallbackStationId by remember { mutableStateOf<String?>(null) }
     var favoriteIds by remember {
         mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().toSet())
     }
@@ -338,6 +340,64 @@ private fun SintonizaApp() {
         loadingMore = false
     }
 
+    fun playUri(station: RadioStation, uri: String, player: MediaController) {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(station.name)
+            .setArtist(station.subtitle)
+            .setArtworkUri(station.favicon.takeIf { it.startsWith("http") }?.let(android.net.Uri::parse))
+            .build()
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(station.id)
+            .setUri(uri)
+            .setMediaMetadata(metadata)
+            .build()
+        player.setMediaItem(mediaItem)
+        player.prepare()
+        player.play()
+    }
+
+    fun startStationPlayback(station: RadioStation, player: MediaController) {
+        scope.launch {
+            isBuffering = true
+            fallbackStationId = null
+            fallbackQueue.clear()
+            runCatching { repository.countAndResolveStation(station) }
+                .onSuccess { stream ->
+                    playUri(station, stream, player)
+                    announce("Conectando a ${station.name}")
+                }
+                .onFailure {
+                    isBuffering = false
+                    announce("Não consegui iniciar essa rádio. Tente outra estação.")
+                }
+        }
+    }
+
+    fun tryFallback(error: androidx.media3.common.PlaybackException) {
+        val station = currentStation
+        val player = controller
+        if (station == null || player == null) {
+            announce("Essa rádio não conseguiu tocar (${error.errorCodeName}).")
+            return
+        }
+        scope.launch {
+            if (fallbackStationId != station.id) {
+                fallbackStationId = station.id
+                fallbackQueue.clear()
+                isBuffering = true
+                fallbackQueue.addAll(runCatching { repository.alternativeStreams(station) }.getOrDefault(emptyList()))
+            }
+            val next = fallbackQueue.removeFirstOrNull()
+            if (next != null) {
+                announce("Tentando outra fonte de ${station.name}...")
+                playUri(station, next, player)
+            } else {
+                isBuffering = false
+                announce("Essa rádio não conseguiu tocar (${error.errorCodeName}). Tente outra estação.")
+            }
+        }
+    }
+
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -346,39 +406,11 @@ private fun SintonizaApp() {
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 isPlaying = false
-                isBuffering = false
-                announce("Essa rádio não conseguiu tocar (${error.errorCodeName}). Tente outra estação.")
+                tryFallback(error)
             }
         }
         controller?.addListener(listener)
         onDispose { controller?.removeListener(listener) }
-    }
-
-    fun startStationPlayback(station: RadioStation, player: MediaController) {
-        scope.launch {
-            isBuffering = true
-            runCatching { repository.countAndResolveStation(station) }
-                .onSuccess { stream ->
-                    val metadata = MediaMetadata.Builder()
-                        .setTitle(station.name)
-                        .setArtist(station.subtitle)
-                        .setArtworkUri(station.favicon.takeIf { it.startsWith("http") }?.let(android.net.Uri::parse))
-                        .build()
-                    val mediaItem = MediaItem.Builder()
-                        .setMediaId(station.id)
-                        .setUri(stream)
-                        .setMediaMetadata(metadata)
-                        .build()
-                    player.setMediaItem(mediaItem)
-                    player.prepare()
-                    player.play()
-                    announce("Conectando a ${station.name}")
-                }
-                .onFailure {
-                    isBuffering = false
-                    announce("Não consegui iniciar essa rádio. Tente outra estação.")
-                }
-        }
     }
 
     fun playStation(station: RadioStation) {
