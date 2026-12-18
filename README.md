@@ -54,7 +54,7 @@ O Sintoniza usa o diretório comunitário Radio-Browser. O app consulta estaçõ
 ## Requisitos
 
 - Android 8.0 (API 26) ou superior.
-- JDK 17, Android SDK Platform 37.2 (Android 17 QPR2), Android Build Tools 37.0.0, Android Gradle Plugin 9.6.0 e Gradle 9.9.3 para compilar. O app compila com API 37.2, mas mira API 36 e instala desde Android 8.0 (API 26).
+- JDK 17, Android SDK Platform 37.2 (Android 17 QPR2), Android Build Tools 36.0.0, Android Gradle Plugin 9.5.0 e Gradle 9.6.0 para compilar. O app compila com API 37.2, mas mira API 36 e instala desde Android 8.0 (API 26). O app compila com API 37.2, mas mira API 36 e instala desde Android 8.0 (API 26).
 
 ## Gerar o APK
 
