@@ -44,12 +44,12 @@ class RadioBrowserRepository {
         if (countryCode.isNotBlank()) params["countrycode"] = countryCode.uppercase()
         if (tag.isNotBlank()) params["tag"] = tag
         if (geoOnly) params["has_geo_info"] = "true"
-        requestArray("/json/stations/search", params)
+        tidy(requestArray("/json/stations/search", params))
     }
 
     suspend fun getGlobalStations(offset: Int = 0, limit: Int = 50): List<RadioStation> =
         withContext(Dispatchers.IO) {
-            requestArray(
+            tidy(requestArray(
                 "/json/stations",
                 mapOf(
                     "limit" to limit.coerceIn(1, 1000).toString(),
@@ -58,7 +58,7 @@ class RadioBrowserRepository {
                     "order" to "clickcount",
                     "reverse" to "true"
                 )
-            )
+            ))
         }
 
     suspend fun searchEverywhere(query: String, countryCode: String = ""): List<RadioStation> =
@@ -78,31 +78,68 @@ class RadioBrowserRepository {
                 if (countryCode.isNotBlank()) params["countrycode"] = countryCode
                 val items = requestArray("/json/stations/search", params)
                 items.forEach { collected.putIfAbsent(it.id, it) }
-                if (collected.size >= 100) break
+                if (collected.size >= 100 || (field == "name" && collected.size >= 20)) break
             }
-            collected.values.toList()
+            tidy(collected.values.toList())
         }
 
+    /**
+     * Rádios perto de você: primeiro as que citam a cidade no nome, depois as mais próximas
+     * pela distância real (o diretório ordena por coordenadas, não por estado).
+     */
     suspend fun getNearbyStations(
         latitude: Double,
         longitude: Double,
         countryCode: String,
-        limit: Int = 1000
+        city: String = "",
+        limit: Int = 120
     ): List<RadioStation> = withContext(Dispatchers.IO) {
-        val params = linkedMapOf(
-            "limit" to limit.coerceIn(50, 5000).toString(),
-            "hidebroken" to "true",
-            "order" to "clickcount",
-            "reverse" to "true",
-            "has_geo_info" to "true"
-        )
-        if (countryCode.isNotBlank()) params["countrycode"] = countryCode
-        val stations = requestArray("/json/stations/search", params)
-        stations.mapNotNull { station ->
-            val lat = station.latitude ?: return@mapNotNull null
-            val lon = station.longitude ?: return@mapNotNull null
-            station.copy(distanceKm = distanceKm(latitude, longitude, lat, lon))
-        }.sortedBy { it.distanceKm }
+        fun withDistance(list: List<RadioStation>) = list.map { st ->
+            val lat = st.latitude; val lon = st.longitude
+            if (lat != null && lon != null && !(lat == 0.0 && lon == 0.0)) st.copy(distanceKm = distanceKm(latitude, longitude, lat, lon)) else st
+        }
+        val byDistance = runCatching {
+            requestArray(
+                "/json/stations/search",
+                mapOf(
+                    "limit" to limit.toString(), "hidebroken" to "true", "has_geo_info" to "true",
+                    "order" to "geo_distance", "geo_lat" to latitude.toString(), "geo_long" to longitude.toString()
+                )
+            )
+        }.getOrDefault(emptyList())
+        val geo = withDistance(
+            byDistance.ifEmpty {
+                // Espelho sem ordenação por distância: pega as mais populares do país e ordena aqui.
+                val params = linkedMapOf("limit" to "1000", "hidebroken" to "true", "order" to "clickcount", "reverse" to "true", "has_geo_info" to "true")
+                if (countryCode.isNotBlank()) params["countrycode"] = countryCode
+                requestArray("/json/stations/search", params)
+            }
+        ).filter { it.distanceKm != null }.sortedBy { it.distanceKm }
+
+        val cityKey = plain(city)
+        val inCity = if (cityKey.length >= 3) {
+            runCatching {
+                val params = linkedMapOf("name" to city, "limit" to "60", "hidebroken" to "true", "order" to "clickcount", "reverse" to "true")
+                if (countryCode.isNotBlank()) params["countrycode"] = countryCode
+                withDistance(requestArray("/json/stations/search", params))
+                    .filter { plain(it.name).contains(cityKey) }
+                    .sortedBy { it.distanceKm ?: Double.MAX_VALUE }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        tidy(inCity + geo).take(limit)
+    }
+
+    private fun plain(text: String): String =
+        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").filter { it.isLetterOrDigit() }
+
+    /** Limpa a lista: nomes arrumados, sem repetidas (mesmo nome) e sem cadastros quebrados. */
+    private fun tidy(list: List<RadioStation>): List<RadioStation> {
+        val seen = HashSet<String>()
+        return list.map { it.copy(name = it.name.replace(Regex("\\s+"), " ").trim().trim('-', '_', '|', '.', ' ')) }
+            .filter { it.name.length in 2..60 }
+            .filter { seen.add(plain(it.name).ifBlank { it.id }) }
     }
 
     suspend fun getCountries(): List<RadioCountry> = withContext(Dispatchers.IO) {
