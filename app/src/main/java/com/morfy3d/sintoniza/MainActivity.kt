@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -122,6 +123,10 @@ import com.morfy3d.sintoniza.data.RadioBrowserRepository
 import com.morfy3d.sintoniza.data.RadioCountry
 import com.morfy3d.sintoniza.data.RadioStation
 import com.morfy3d.sintoniza.data.formatDistance
+import com.morfy3d.sintoniza.data.radioStationFromJson
+import com.morfy3d.sintoniza.data.toJsonString
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.morfy3d.sintoniza.playback.PlaybackManager
 import com.morfy3d.sintoniza.ui.DarkPalette
 import com.morfy3d.sintoniza.ui.LightPalette
@@ -138,6 +143,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         PlaybackManager.connect(this)
         setContent { SintonizaApp() }
+        hideSystemButtons()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemButtons()
+    }
+
+    /** Esconde os botões do Android embaixo; eles aparecem ao arrastar a borda de baixo para cima. */
+    private fun hideSystemButtons() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
     }
 }
 
@@ -151,7 +169,7 @@ private val ArtColors = listOf(
 )
 
 private enum class MainTab(val label: String) {
-    HOME("Início"), EXPLORE("Explorar"), FAVORITES("Favoritos"), LOCATION("Localização")
+    HOME("Início"), EXPLORE("Explorar"), FAVORITES("Favoritas"), LOCATION("Perto")
 }
 
 @Composable
@@ -159,7 +177,7 @@ private fun SintonizaApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("sintoniza", Context.MODE_PRIVATE) }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    var themeOverride by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    var themeOverride by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
     val isDark = when (themeOverride) {
         "dark" -> true
         "light" -> false
@@ -199,6 +217,7 @@ private fun SintonizaApp() {
     var showCountryDialog by remember { mutableStateOf(false) }
     var countrySearch by remember { mutableStateOf("") }
     var currentStation by remember { mutableStateOf<RadioStation?>(null) }
+    var lastStation by remember { mutableStateOf(radioStationFromJson(prefs.getString("last_station", null))) }
     var pendingStation by remember { mutableStateOf<RadioStation?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(controller?.isPlaying == true) }
@@ -463,6 +482,8 @@ private fun SintonizaApp() {
 
     fun playStation(station: RadioStation) {
         currentStation = station
+        lastStation = station
+        prefs.edit().putString("last_station", station.toJsonString()).apply()
         val player = controller
         if (player == null) {
             pendingStation = station
@@ -490,13 +511,18 @@ private fun SintonizaApp() {
         } else if (player.isPlaying) {
             player.pause()
         } else if (currentStation != null) {
-            player.play()
+            if (player.mediaItemCount == 0) startStationPlayback(currentStation!!, player) else player.play()
         } else {
             announce("Escolha uma rádio para começar a ouvir")
         }
     }
 
     val listState = rememberLazyListState()
+    val bigStation = lastStation ?: FeaturedStations.radioT
+    val shownStations = remember(stations, selectedTab, bigStation.id) {
+        if (selectedTab == MainTab.HOME) stations.filter { it.id != bigStation.id }.take(8) else stations
+    }
+    val miniVisible = selectedTab != MainTab.HOME && currentStation != null
     val focusManager = LocalFocusManager.current
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     LaunchedEffect(selectedTab, selectedTag, selectedCountryCode, searchQuery.isBlank(), loadKey) {
@@ -518,7 +544,7 @@ private fun SintonizaApp() {
                 .align(Alignment.TopCenter)
                 .widthIn(max = 520.dp)
                 .fillMaxHeight(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = (if (keyboardOpen) 24.dp else 190.dp) + bottomInset)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = (if (keyboardOpen) 24.dp else if (miniVisible) 210.dp else 130.dp) + bottomInset)
         ) {
           item(key = "top") { Column {
             Header(
@@ -532,93 +558,98 @@ private fun SintonizaApp() {
                 },
                 onLocationClick = { showLocationDialog = true }
             )
-
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.padding(start = 1.dp, end = 1.dp, bottom = 17.dp)) {
-                Text(
-                    "BEM-VINDO AO SINTONIZA",
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.sp
-                )
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        append("O que você quer ")
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.petrol))
-                        append("ouvir")
-                        pop()
-                        append(" hoje?")
-                    },
-                    color = palette.text,
-                    fontSize = 29.sp,
-                    lineHeight = 33.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-1.15).sp
-                )
-            }
-
-            SearchField(
-                query = searchQuery,
-                palette = palette,
-                onQueryChange = { value ->
-                    selectedTab = MainTab.EXPLORE
-                    searchQuery = value
-                    page = 0
-                    selectedTag = ""
-                    heading = if (value.isBlank()) "Perto de você" else "Resultados da busca"
-                    subheading = if (value.isBlank()) "Estações para ouvir agora" else "Buscando no catálogo internacional"
+            when (selectedTab) {
+                MainTab.HOME -> {
+                    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(if (hour < 12) "Bom dia! " else if (hour < 18) "Boa tarde! " else "Boa noite! ")
+                            append("Vamos ")
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.yellow))
+                            append("ouvir")
+                            pop()
+                            append(" uma rádio?")
+                        },
+                        color = palette.text, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Text(if (lastStation != null) "A ÚLTIMA QUE VOCÊ OUVIU" else "COMECE POR AQUI", color = palette.yellow, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(10.dp))
+                    val bigActive = currentStation?.id == bigStation.id && (isPlaying || isBuffering)
+                    BigStationCard(
+                        station = bigStation,
+                        palette = palette,
+                        active = bigActive,
+                        buffering = isBuffering && currentStation?.id == bigStation.id,
+                        isFavorite = bigStation.id in favoriteIds,
+                        subtitle = if (lastStation != null) "Ouvida por último" else "Música e variedades",
+                        onPlay = { if (bigActive) controller?.pause() else playStation(bigStation) },
+                        onFavorite = {
+                            val next = favoriteIds.toMutableSet()
+                            if (!next.add(bigStation.id)) next.remove(bigStation.id)
+                            saveFavorites(next)
+                            announce(if (bigStation.id in next) "Adicionada aos favoritos" else "Removida dos favoritos")
+                        },
+                        onSearch = { selectedTab = MainTab.EXPLORE }
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    Text("Outras rádios para você", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
+                    Spacer(Modifier.height(14.dp))
                 }
-            )
-
-            if (selectedTab != MainTab.FAVORITES) {
-                HeroCard(palette = palette, onDiscover = {
-                    beginLocationLookup()
-                })
-            }
-
-            Spacer(Modifier.height(27.dp))
-            SectionHeader(
-                title = when (selectedTab) {
-                    MainTab.FAVORITES -> "Suas favoritas"
-                    MainTab.EXPLORE -> if (searchQuery.isBlank()) "Explore as rádios" else "Resultados da busca"
-                    else -> heading
-                },
-                subtitle = when {
-                    selectedTab == MainTab.FAVORITES -> "Estações que você salvou"
-                    searchQuery.isNotBlank() -> "Nome, cidade, país, idioma ou estilo"
-                    locationActive -> "Estações ordenadas pela distância"
-                    selectedCountryCode.isBlank() -> "Catálogo internacional"
-                    else -> "${if (selectedTab == MainTab.EXPLORE) "Seleção atual · " else ""}$selectedCountryName · estações para ouvir agora"
-                },
-                action = if (selectedTab == MainTab.FAVORITES) null else "Ver todas",
-                palette = palette,
-                onAction = {
-                    selectedTab = MainTab.EXPLORE
-                    selectedTag = ""
-                    searchQuery = ""
-                    selectedCountryCode = ""
-                    selectedCountryName = "Mundo"
-                    heading = "Todas as rádios"
-                    subheading = "Catálogo internacional"
-                    page = 0
-                    loadKey++
+                MainTab.EXPLORE -> {
+                    Text("Explorar rádios", color = palette.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+                    Spacer(Modifier.height(14.dp))
+                    SearchField(
+                        query = searchQuery,
+                        palette = palette,
+                        onQueryChange = { value ->
+                            searchQuery = value
+                            page = 0
+                            selectedTag = ""
+                            heading = if (value.isBlank()) "Explore as rádios" else "Resultados da busca"
+                        }
+                    )
+                    if (searchQuery.isBlank()) {
+                        Spacer(Modifier.height(18.dp))
+                        GenreRow(palette) { label, tag ->
+                            selectedTag = tag
+                            page = 0
+                            heading = "Rádios de $label"
+                            subheading = "Seleção por estilo musical"
+                            loadKey++
+                        }
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    SectionHeader(
+                        title = if (searchQuery.isBlank()) heading.ifBlank { "Explore as rádios" } else "Resultados da busca",
+                        subtitle = if (searchQuery.isNotBlank()) "Nome, cidade, país ou estilo" else if (selectedCountryCode.isBlank()) "Catálogo do mundo todo" else selectedCountryName,
+                        action = null,
+                        palette = palette,
+                        onAction = null
+                    )
                 }
-            )
+                MainTab.FAVORITES -> {
+                    Text("Suas rádios favoritas", color = palette.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Toque no coração de uma rádio para guardá-la aqui.", color = palette.muted, fontSize = 15.sp, lineHeight = 21.sp)
+                    Spacer(Modifier.height(16.dp))
+                }
+                else -> {}
+            }
 
             when {
                 loading -> Box(Modifier.fillMaxWidth().padding(vertical = 34.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = palette.petrol, strokeWidth = 3.dp)
                 }
-                stations.isEmpty() -> EmptyState(
+                shownStations.isEmpty() && (selectedTab != MainTab.HOME || errorMessage != null) -> EmptyState(
                     palette = palette,
-                    text = errorMessage ?: if (selectedTab == MainTab.FAVORITES) "Toque na estrela de uma rádio para guardá-la aqui." else "Não há rádios para mostrar com esse filtro.",
+                    text = errorMessage ?: if (selectedTab == MainTab.FAVORITES) "Você ainda não tem favoritas." else "Não há rádios para mostrar com esse filtro.",
                     onRetry = { page = 0; loadKey++ }
                 )
             }
           } }
-          if (!loading && stations.isNotEmpty()) {
-            items(stations, key = { it.id }, contentType = { "station" }) { station ->
+          if (!loading && shownStations.isNotEmpty()) {
+            items(shownStations, key = { it.id }, contentType = { "station" }) { station ->
                 Box(Modifier.padding(bottom = 9.dp)) {
                     StationCard(
                         station = station,
@@ -635,7 +666,17 @@ private fun SintonizaApp() {
                     )
                 }
             }
-            if (hasMore && selectedTab != MainTab.FAVORITES) {
+            if (selectedTab == MainTab.HOME) {
+                item(key = "more-home") {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 6.dp).height(60.dp).clip(RoundedCornerShape(20.dp))
+                            .border(1.5.dp, palette.yellow.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                            .clickable { selectedTab = MainTab.EXPLORE },
+                        contentAlignment = Alignment.Center
+                    ) { Text("Ver mais rádios", color = palette.yellow, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold) }
+                }
+            }
+            if (hasMore && selectedTab == MainTab.EXPLORE) {
                 item(key = "more") {
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable { page += 1 },
@@ -654,18 +695,16 @@ private fun SintonizaApp() {
             }
           }
           item(key = "bottom") { Column {
-            if (selectedTab != MainTab.FAVORITES && searchQuery.isBlank()) {
-                Spacer(Modifier.height(27.dp))
-                SectionHeader("Escolha seu estilo", "Encontre uma rádio do seu jeito", null, palette, null)
-                GenreRow(palette) { label, tag ->
-                    selectedTab = MainTab.EXPLORE
-                    selectedTag = tag
-                    searchQuery = ""
-                    page = 0
-                    heading = "Rádios de $label"
-                    subheading = "Seleção por estilo musical"
-                    loadKey++
-                }
+            if (selectedTab == MainTab.EXPLORE && searchQuery.isBlank()) {
+                Spacer(Modifier.height(24.dp))
+                RegionCard(palette, onClick = {
+                    showCountryDialog = true
+                    if (countries.isEmpty()) scope.launch { countries = runCatching { repository.getCountries() }.getOrDefault(emptyList()) }
+                })
+            }
+            Spacer(Modifier.height(16.dp))
+          } }
+        }
 
                 Spacer(Modifier.height(24.dp))
                 SectionHeader("Explore por região", "Ouça rádios de qualquer lugar", null, palette, null)
@@ -682,10 +721,11 @@ private fun SintonizaApp() {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
+                .padding(bottom = 6.dp)
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
         ) {
-            MiniPlayer(
+            if (miniVisible) MiniPlayer(
                 station = currentStation,
                 palette = palette,
                 playing = isPlaying,
@@ -820,29 +860,29 @@ private fun Header(
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
                 contentDescription = "Sintoniza",
-                modifier = Modifier.size(42.dp).shadow(8.dp, RoundedCornerShape(13.dp)).clip(RoundedCornerShape(13.dp))
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("sintoniza", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.9).sp)
-                Text(".", color = palette.petrol, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text("sintoniza", color = palette.text, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp)
+                Text(".", color = palette.yellow, fontSize = 21.sp, fontWeight = FontWeight.Black)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             IconButton(
                 onClick = onThemeClick,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(palette.surface)
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(palette.surface)
             ) {
                 Icon(if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, contentDescription = "Alternar tema", tint = palette.text, modifier = Modifier.size(19.dp))
             }
             Surface(
-                modifier = Modifier.height(44.dp).widthIn(max = 155.dp).clickable(onClick = onLocationClick),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.height(48.dp).widthIn(max = 112.dp).clickable(onClick = onLocationClick),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.line)
             ) {
                 Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.petrol, modifier = Modifier.size(16.dp))
-                    Text(locationLabel, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.yellow, modifier = Modifier.size(18.dp))
+                    Text(locationLabel, color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -856,7 +896,7 @@ private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange:
         shape = RoundedCornerShape(17.dp),
         color = palette.surface,
         border = BorderStroke(1.dp, palette.line),
-        modifier = Modifier.fillMaxWidth().height(54.dp)
+        modifier = Modifier.fillMaxWidth().height(58.dp)
     ) {
         Row(Modifier.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
@@ -867,10 +907,11 @@ private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange:
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
+                textStyle = TextStyle(color = palette.text, fontSize = 17.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.yellow),
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text("Buscar rádio, cidade ou estilo...", color = palette.soft, fontSize = 14.sp)
+                        if (query.isEmpty()) Text("Buscar rádio, cidade ou estilo...", color = palette.soft, fontSize = 16.sp)
                         inner()
                     }
                 },
@@ -945,9 +986,9 @@ private fun SectionHeader(
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp).padding(bottom = 13.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = palette.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
+            Text(title, color = palette.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
             Spacer(Modifier.height(4.dp))
-            Text(subtitle, color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = palette.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (action != null && onAction != null) {
             Text(action, color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 8.dp))
@@ -967,7 +1008,17 @@ private fun StationLogo(
     padding: androidx.compose.ui.unit.Dp = 0.dp
 ) {
     val initials = fallbackText ?: station?.initials ?: "♪"
-    val url = station?.favicon?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }
+    // Várias fontes de ícone: logo cadastrado, depois o ícone do site da rádio.
+    val urls = remember(station?.id, station?.favicon, station?.homepage) {
+        buildList {
+            station?.favicon?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }?.let(::add)
+            station?.homepage?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }
+                ?.let { runCatching { android.net.Uri.parse(it).host }.getOrNull() }
+                ?.takeIf { it.isNotBlank() }
+                ?.let { add("https://www.google.com/s2/favicons?domain=$it&sz=128") }
+        }
+    }
+    var attempt by remember(urls) { mutableStateOf(0) }
     Box(
         Modifier.size(size).clip(RoundedCornerShape(corner)).background(Brush.linearGradient(gradient.take(2).let { if (it.size < 2) it + it else it })),
         contentAlignment = Alignment.Center
@@ -975,22 +1026,96 @@ private fun StationLogo(
         val fallback: @Composable () -> Unit = {
             Text(initials, color = textColor, fontSize = textSize, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp, maxLines = 1)
         }
-        if (url == null) {
+        if (attempt >= urls.size) {
             fallback()
         } else {
             coil.compose.SubcomposeAsyncImage(
                 model = coil.request.ImageRequest.Builder(LocalContext.current)
-                    .data(url)
+                    .data(urls[attempt])
                     .crossfade(true)
                     .size(coil.size.Size(256, 256))
                     .build(),
-                contentDescription = station.name,
+                contentDescription = station?.name,
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
+                onError = { attempt++ },
                 loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } },
-                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } }
+                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } },
+                success = {
+                    Box(Modifier.fillMaxSize().background(Color(0xFFFFFBF0)).padding(padding + 5.dp), contentAlignment = Alignment.Center) {
+                        coil.compose.SubcomposeAsyncImageContent(Modifier.fillMaxSize())
+                    }
+                }
             )
         }
+    }
+}
+
+@Composable
+private fun BigStationCard(
+    station: RadioStation,
+    palette: SintonizaPalette,
+    active: Boolean,
+    buffering: Boolean,
+    isFavorite: Boolean,
+    subtitle: String,
+    onPlay: () -> Unit,
+    onFavorite: () -> Unit,
+    onSearch: () -> Unit
+) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+            .background(Brush.linearGradient(listOf(palette.heroStart, palette.heroMiddle, palette.heroEnd)))
+            .border(1.5.dp, palette.yellow.copy(alpha = 0.35f), RoundedCornerShape(30.dp))
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val c = Offset(size.width / 2, 92.dp.toPx())
+            listOf(115f, 165f).forEachIndexed { i, rad ->
+                drawCircle(Color(0xFFFFD873).copy(alpha = 0.18f - i * 0.08f), rad.dp.toPx(), c, style = Stroke(1.dp.toPx()))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            StationLogo(
+                station = station, size = 132.dp, corner = 36.dp,
+                gradient = listOf(Color(0xFFFFE49A), Color(0xFFF0BD45)),
+                textColor = Color(0xFF2A2208), textSize = 44.sp, padding = 10.dp
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(station.name, color = palette.text, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text(station.subtitle, color = palette.muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = palette.yellow, modifier = Modifier.size(18.dp))
+                Text(when { buffering -> "Conectando..."; active -> "Tocando agora"; else -> subtitle }, color = palette.yellow, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(24.dp)).background(palette.yellow).clickable(onClick = onPlay),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF2A2208), modifier = Modifier.size(34.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(if (active) "PAUSAR" else "OUVIR AGORA", color = Color(0xFF2A2208), fontSize = 21.sp, fontWeight = FontWeight.Black)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigSecondary(Modifier.weight(1f), if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (isFavorite) "Favorita" else "Favoritar", palette, onFavorite)
+                BigSecondary(Modifier.weight(1f), Icons.Rounded.Search, "Buscar", palette, onSearch)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigSecondary(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, palette: SintonizaPalette, onClick: () -> Unit) {
+    Row(
+        modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.1f)).clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = palette.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1006,41 +1131,35 @@ private fun StationCard(
     val colors = remember(station.id) { ArtColors[(station.id.hashCode().ushr(1)) % ArtColors.size] }
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         color = palette.surface,
-        border = BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) palette.petrol.copy(alpha = 0.55f) else palette.line)
+        border = BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) palette.yellow.copy(alpha = 0.6f) else palette.line)
     ) {
-        Row(Modifier.defaultMinSize(minHeight = 80.dp).padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.defaultMinSize(minHeight = 84.dp).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StationLogo(
                 station = station,
-                size = 52.dp,
-                corner = 15.dp,
+                size = 58.dp,
+                corner = 17.dp,
                 gradient = colors.take(2),
                 textColor = colors[2],
-                textSize = 17.sp
+                textSize = 19.sp,
+                padding = 3.dp
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(station.name, color = palette.text, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(5.dp))
-                Text(station.subtitle, color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
+                Text(station.name, color = palette.text, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
                 val distanceText = station.distanceKm?.let(::formatDistance)
                     ?: listOf(station.genreLabel, station.countryCode.takeIf { it.isNotBlank() }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
-                Text("●  $distanceText", color = palette.petrol, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(distanceText.ifBlank { station.subtitle }, color = palette.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IconButton(
-                    onClick = onFavorite,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (isFavorite) palette.yellowWash else palette.surface2)
-                ) {
-                    Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", tint = if (isFavorite) Color(0xFFA77E32) else palette.muted, modifier = Modifier.size(17.dp))
-                }
-                IconButton(
-                    onClick = onSelect,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(palette.yellow)
-                ) {
-                    Icon(if (isCurrent) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow, contentDescription = "Tocar ${station.name}", tint = Color(0xFF3D4A3D), modifier = Modifier.size(19.dp))
-                }
+            IconButton(onClick = onFavorite, modifier = Modifier.size(46.dp)) {
+                Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", tint = if (isFavorite) palette.yellow else palette.muted, modifier = Modifier.size(26.dp))
+            }
+            IconButton(
+                onClick = onSelect,
+                modifier = Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(palette.yellow)
+            ) {
+                Icon(if (isCurrent) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow, contentDescription = "Tocar ${station.name}", tint = Color(0xFF2A2208), modifier = Modifier.size(28.dp))
             }
         }
     }
@@ -1064,9 +1183,9 @@ private fun GenreRow(palette: SintonizaPalette, onSelect: (String, String) -> Un
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.line)
             ) {
-                Row(Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 15.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(emoji, fontSize = 15.sp)
-                    Text(label, color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.defaultMinSize(minHeight = 50.dp).padding(horizontal = 17.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(emoji, fontSize = 18.sp)
+                    Text(label, color = palette.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1166,25 +1285,25 @@ private fun BottomNavigation(selected: MainTab, palette: SintonizaPalette, onSel
         border = BorderStroke(1.dp, palette.line),
         shadowElevation = 8.dp
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MainTab.entries.forEach { tab ->
                 val active = selected == tab
                 val icon = when (tab) {
                     MainTab.HOME -> Icons.Rounded.Home
                     MainTab.EXPLORE -> Icons.Rounded.Explore
-                    MainTab.FAVORITES -> Icons.Rounded.Star
+                    MainTab.FAVORITES -> Icons.Rounded.Favorite
                     MainTab.LOCATION -> Icons.Rounded.LocationOn
                 }
                 Column(
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(15.dp))
-                        .background(if (active) palette.sage.copy(alpha = 0.28f) else Color.Transparent)
+                    modifier = Modifier.weight(1f).heightIn(min = 68.dp).clip(RoundedCornerShape(20.dp))
+                        .background(if (active) palette.yellow else Color.White.copy(alpha = 0.05f))
                         .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(tab) }
                         .padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                 ) {
-                    Icon(icon, contentDescription = null, tint = if (active) palette.petrolDark else palette.muted, modifier = Modifier.size(24.dp))
-                    Text(tab.label, color = if (active) palette.petrolDark else palette.muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1)
+                    Icon(icon, contentDescription = null, tint = if (active) Color(0xFF2A2208) else palette.muted, modifier = Modifier.size(28.dp))
+                    Text(tab.label, color = if (active) Color(0xFF2A2208) else palette.muted, fontSize = 13.sp, fontWeight = if (active) FontWeight.Black else FontWeight.Bold, maxLines = 1)
                 }
             }
         }
