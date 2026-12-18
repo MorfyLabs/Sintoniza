@@ -1467,7 +1467,7 @@ private fun UpdateDialog(palette: SintonizaPalette, prefs: android.content.Share
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Atualizar o app", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Versão instalada: ${BuildConfig.VERSION_NAME}", color = palette.muted, fontSize = 15.sp)
-                Text("Código de acesso do GitHub (só na primeira vez, o repositório é privado):", color = palette.muted, fontSize = 14.sp, lineHeight = 19.sp)
+                Text("Código de acesso do GitHub (opcional, pode deixar em branco):", color = palette.muted, fontSize = 14.sp, lineHeight = 19.sp)
                 androidx.compose.material3.OutlinedTextField(
                     value = token,
                     onValueChange = { token = it; prefs.edit().putString("gh_token", it.trim()).apply() },
