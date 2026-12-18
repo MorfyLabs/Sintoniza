@@ -1,4 +1,22 @@
-# Sintoniza
+<p align="center"><img src="docs/banner.svg" alt="Sintoniza — rádios online" width="100%"></p>
+
+<h1 align="center">Sintoniza</h1>
+
+<p align="center">
+  Descubra e ouça rádios online do Brasil e do mundo no Android.<br>
+  Busque por cidade, explore estilos e salve suas estações favoritas.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Kotlin-Nativo-7954D9?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-UI-4268D6?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+  <img src="https://img.shields.io/badge/Cat%C3%A1logo-Radio--Browser-34584B?style=for-the-badge" alt="Radio-Browser">
+</p>
+
+---
+
+## Visão geral
 
 Aplicativo **Android nativo** para descobrir e ouvir rádios online do Brasil e do mundo. A interface foi reconstruída em Kotlin + Jetpack Compose para seguir a identidade visual aprovada: amarelo manteiga, verde-petróleo, verde-sálvia, fundo marfim, degradês suaves e modos claro/escuro.
 
