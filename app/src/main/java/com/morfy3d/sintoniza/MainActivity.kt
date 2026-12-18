@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -23,7 +24,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -125,7 +129,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        enableEdgeToEdge()
         PlaybackManager.connect(this)
         setContent { SintonizaApp() }
     }
@@ -268,7 +272,7 @@ private fun SintonizaApp() {
         runCatching { repository.getCountries() }.onSuccess { countries = it }
     }
 
-    LaunchedEffect(searchQuery, selectedTag, selectedCountryCode, selectedTab, latitude, longitude, page, loadKey, favoriteIds) {
+    LaunchedEffect(searchQuery, selectedTag, selectedCountryCode, selectedTab, latitude, longitude, page, loadKey, favoriteIds.takeIf { selectedTab == MainTab.FAVORITES }) {
         if (selectedTab == MainTab.LOCATION) return@LaunchedEffect
         if (selectedTab == MainTab.FAVORITES) {
             loading = true
@@ -290,7 +294,7 @@ private fun SintonizaApp() {
             when {
                 searchQuery.isNotBlank() -> repository.searchEverywhere(searchQuery)
                 latitude != null && longitude != null -> {
-                    val near = repository.getNearbyStations(latitude!!, longitude!!, selectedCountryCode, limit = 2000)
+                    val near = repository.getNearbyStations(latitude!!, longitude!!, selectedCountryCode, limit = 300)
                     if (near.isNotEmpty()) near else repository.getStations(countryCode = selectedCountryCode, limit = 100)
                 }
                 selectedTag.isNotBlank() -> repository.getStations(
@@ -334,7 +338,7 @@ private fun SintonizaApp() {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 isPlaying = false
                 isBuffering = false
-                announce("Essa rádio não conseguiu tocar. Tente outra estação.")
+                announce("Essa rádio não conseguiu tocar (${error.errorCodeName}). Tente outra estação.")
             }
         }
         controller?.addListener(listener)
@@ -404,14 +408,16 @@ private fun SintonizaApp() {
     }
 
     Box(Modifier.fillMaxSize().background(palette.background)) {
-        Column(
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LazyColumn(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .widthIn(max = 520.dp)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 178.dp)
+                .fillMaxHeight(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = 178.dp + bottomInset)
         ) {
+          item(key = "top") { Column {
             Header(
                 palette = palette,
                 isDark = isDark,
@@ -506,42 +512,45 @@ private fun SintonizaApp() {
                     text = errorMessage ?: if (selectedTab == MainTab.FAVORITES) "Toque na estrela de uma rádio para guardá-la aqui." else "Não há rádios para mostrar com esse filtro.",
                     onRetry = { page = 0; loadKey++ }
                 )
-                else -> Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    stations.forEach { station ->
-                        StationCard(
-                            station = station,
-                            palette = palette,
-                            isFavorite = station.id in favoriteIds,
-                            isCurrent = currentStation?.id == station.id,
-                            onSelect = { playStation(station) },
-                            onFavorite = {
-                                val next = favoriteIds.toMutableSet()
-                                if (!next.add(station.id)) next.remove(station.id)
-                                saveFavorites(next)
-                                announce(if (station.id in next) "Adicionada aos favoritos" else "Removida dos favoritos")
-                            }
-                        )
-                    }
-                    if (hasMore && selectedTab != MainTab.FAVORITES) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable {
-                                page += 1
-                            },
-                            shape = RoundedCornerShape(15.dp),
-                            color = palette.surface2,
-                            border = BorderStroke(1.dp, palette.line)
-                        ) {
-                            Row(Modifier.padding(15.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                if (loadingMore) CircularProgressIndicator(Modifier.size(17.dp), color = palette.petrol, strokeWidth = 2.dp)
-                                else Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.petrol, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (loadingMore) "Carregando..." else "Carregar mais rádios", color = palette.petrolDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            }
+            }
+          } }
+          if (!loading && stations.isNotEmpty()) {
+            items(stations, key = { it.id }) { station ->
+                Box(Modifier.padding(bottom = 9.dp)) {
+                    StationCard(
+                        station = station,
+                        palette = palette,
+                        isFavorite = station.id in favoriteIds,
+                        isCurrent = currentStation?.id == station.id,
+                        onSelect = { playStation(station) },
+                        onFavorite = {
+                            val next = favoriteIds.toMutableSet()
+                            if (!next.add(station.id)) next.remove(station.id)
+                            saveFavorites(next)
+                            announce(if (station.id in next) "Adicionada aos favoritos" else "Removida dos favoritos")
+                        }
+                    )
+                }
+            }
+            if (hasMore && selectedTab != MainTab.FAVORITES) {
+                item(key = "more") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable { page += 1 },
+                        shape = RoundedCornerShape(15.dp),
+                        color = palette.surface2,
+                        border = BorderStroke(1.dp, palette.line)
+                    ) {
+                        Row(Modifier.padding(15.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            if (loadingMore) CircularProgressIndicator(Modifier.size(17.dp), color = palette.petrol, strokeWidth = 2.dp)
+                            else Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.petrol, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (loadingMore) "Carregando..." else "Carregar mais rádios", color = palette.petrolDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }
             }
-
+          }
+          item(key = "bottom") { Column {
             if (selectedTab != MainTab.FAVORITES && searchQuery.isBlank()) {
                 Spacer(Modifier.height(27.dp))
                 SectionHeader("Escolha seu estilo", "Encontre uma rádio do seu jeito", null, palette, null)
@@ -563,11 +572,13 @@ private fun SintonizaApp() {
                 })
             }
             Spacer(Modifier.height(16.dp))
+          } }
         }
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
         ) {
@@ -683,8 +694,6 @@ private suspend fun reverseGeocode(context: Context, latitude: Double, longitude
 
 private fun windowColorUpdate(context: Context, color: Int, dark: Boolean) {
     val activity = context as? ComponentActivity ?: return
-    activity.window.statusBarColor = color
-    activity.window.navigationBarColor = color
     WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
         isAppearanceLightStatusBars = !dark
         isAppearanceLightNavigationBars = !dark
@@ -705,14 +714,11 @@ private fun Header(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                modifier = Modifier.size(42.dp).shadow(8.dp, RoundedCornerShape(15.dp))
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFF0DDA8), Color(0xFFE5CB88), palette.sage))),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Radio, contentDescription = null, tint = palette.petrolDark, modifier = Modifier.size(25.dp))
-            }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
+                contentDescription = "Sintoniza",
+                modifier = Modifier.size(42.dp).shadow(8.dp, RoundedCornerShape(13.dp)).clip(RoundedCornerShape(13.dp))
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("sintoniza", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.9).sp)
                 Text(".", color = palette.petrol, fontSize = 22.sp, fontWeight = FontWeight.Black)
@@ -846,6 +852,45 @@ private fun SectionHeader(
 }
 
 @Composable
+private fun StationLogo(
+    station: RadioStation?,
+    size: androidx.compose.ui.unit.Dp,
+    corner: androidx.compose.ui.unit.Dp,
+    gradient: List<Color>,
+    textColor: Color,
+    textSize: androidx.compose.ui.unit.TextUnit,
+    fallbackText: String? = null,
+    padding: androidx.compose.ui.unit.Dp = 0.dp
+) {
+    val initials = fallbackText ?: station?.initials ?: "♪"
+    val url = station?.favicon?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(corner)).background(Brush.linearGradient(gradient.take(2).let { if (it.size < 2) it + it else it })),
+        contentAlignment = Alignment.Center
+    ) {
+        val fallback: @Composable () -> Unit = {
+            Text(initials, color = textColor, fontSize = textSize, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp, maxLines = 1)
+        }
+        if (url == null) {
+            fallback()
+        } else {
+            coil.compose.SubcomposeAsyncImage(
+                model = coil.request.ImageRequest.Builder(LocalContext.current)
+                    .data(url)
+                    .crossfade(true)
+                    .size(coil.size.Size(256, 256))
+                    .build(),
+                contentDescription = station.name,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } },
+                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } }
+            )
+        }
+    }
+}
+
+@Composable
 private fun StationCard(
     station: RadioStation,
     palette: SintonizaPalette,
@@ -871,13 +916,14 @@ private fun StationCard(
         shadowElevation = 2.dp
     ) {
         Row(Modifier.defaultMinSize(minHeight = 77.dp).padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(colors.take(2))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(station.initials, color = colors[2], fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp, maxLines = 1)
-            }
+            StationLogo(
+                station = station,
+                size = 52.dp,
+                corner = 15.dp,
+                gradient = colors.take(2),
+                textColor = colors[2],
+                textSize = 17.sp
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Text(station.name, color = palette.text, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(5.dp))
@@ -992,9 +1038,15 @@ private fun MiniPlayer(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Color(0xFFF1DFA9), Color(0xFFE1C986)))), contentAlignment = Alignment.Center) {
-            Text(playerInitials, color = Color(0xFF3B5145), fontSize = 15.sp, fontWeight = FontWeight.Black)
-        }
+        StationLogo(
+            station = station,
+            size = 46.dp,
+            corner = 13.dp,
+            gradient = listOf(Color(0xFFF1DFA9), Color(0xFFE1C986)),
+            textColor = Color(0xFF3B5145),
+            textSize = 15.sp,
+            fallbackText = playerInitials
+        )
         Column(Modifier.weight(1f)) {
             Text(playerTitle, color = palette.onMiniPlayer, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(playerSubtitle, color = palette.onMiniPlayer.copy(alpha = 0.76f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1109,12 +1161,15 @@ private fun NowPlayingDialog(
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Text("×", color = palette.muted, fontSize = 24.sp) }
                 }
                 Spacer(Modifier.height(16.dp))
-                Box(Modifier.size(164.dp).clip(RoundedCornerShape(31.dp)).background(Brush.linearGradient(listOf(palette.yellow, palette.sage))), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        listOf(26f, 48f, 70f).forEach { radius -> drawCircle(palette.petrolDark.copy(alpha = 0.35f), radius.dp.toPx(), style = Stroke(2.dp.toPx())) }
-                        drawCircle(palette.petrolDark, 7.dp.toPx())
-                    }
-                }
+                StationLogo(
+                    station = station,
+                    size = 164.dp,
+                    corner = 31.dp,
+                    gradient = listOf(palette.yellow, palette.sage),
+                    textColor = palette.petrolDark,
+                    textSize = 48.sp,
+                    padding = 14.dp
+                )
                 Spacer(Modifier.height(20.dp))
                 Text(station.name, color = palette.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
