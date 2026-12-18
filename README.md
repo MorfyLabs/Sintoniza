@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/MorfyLabs/.github/main/assets/sintoniza-v3.png" alt="Sintoniza — rádios online" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/MorfyLabs/.github/main/assets/sintoniza-v4.png" alt="Sintoniza — rádios online" width="100%"></p>
 
 <h1 align="center">Sintoniza</h1>
 
