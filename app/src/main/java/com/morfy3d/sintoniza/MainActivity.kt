@@ -18,7 +18,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import coil.compose.SubcomposeAsyncImageContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -1030,9 +1029,9 @@ private fun StationLogo(
                 onError = { attempt++ },
                 loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } },
                 error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { fallback() } },
-                success = {
+                success = { state ->
                     Box(Modifier.fillMaxSize().background(Color(0xFFFFFBF0)).padding(padding + 5.dp), contentAlignment = Alignment.Center) {
-                        SubcomposeAsyncImageContent(Modifier.fillMaxSize())
+                        androidx.compose.foundation.Image(painter = state.painter, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize())
                     }
                 }
             )
