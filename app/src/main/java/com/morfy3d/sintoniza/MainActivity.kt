@@ -112,6 +112,7 @@ import androidx.media3.session.MediaController
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import com.morfy3d.sintoniza.data.FeaturedStations
 import com.morfy3d.sintoniza.data.RadioBrowserRepository
 import com.morfy3d.sintoniza.data.RadioCountry
 import com.morfy3d.sintoniza.data.RadioStation
@@ -278,8 +279,9 @@ private fun SintonizaApp() {
             loading = true
             errorMessage = null
             val favorites = favoriteIds.toList()
-            stations = if (favorites.isEmpty()) emptyList() else runCatching {
-                repository.getStationsByIds(favorites)
+            val local = FeaturedStations.all.filter { it.id in favorites }
+            stations = if (favorites.isEmpty()) emptyList() else local + runCatching {
+                repository.getStationsByIds(favorites.filter { id -> local.none { it.id == id } })
             }.getOrElse { emptyList() }
             heading = "Suas favoritas"
             subheading = if (stations.isEmpty()) "Suas rádios preferidas ficam aqui" else "${stations.size} estação(ões) salvas"
@@ -311,7 +313,14 @@ private fun SintonizaApp() {
                 )
             }
         }.onSuccess { result ->
-            if (page == 0) stations = result else stations = (stations + result).distinctBy { it.id }
+            val featured = when {
+                page != 0 -> emptyList()
+                searchQuery.isNotBlank() -> FeaturedStations.matches(searchQuery)
+                selectedTag.isBlank() && selectedCountryCode == "BR" && latitude == null -> FeaturedStations.all
+                else -> emptyList()
+            }
+            val merged = (featured + result).distinctBy { it.id }
+            if (page == 0) stations = merged else stations = (stations + result).distinctBy { it.id }
             hasMore = when {
                 searchQuery.isNotBlank() -> false
                 latitude != null && longitude != null -> false
