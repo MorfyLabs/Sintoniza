@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +43,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,6 +140,15 @@ class MainActivity : ComponentActivity() {
         setContent { SintonizaApp() }
     }
 }
+
+private val ArtColors = listOf(
+    listOf(Color(0xFFF2E0AB), Color(0xFFE4CC8D), Color(0xFF34483F)),
+    listOf(Color(0xFFE6C49B), Color(0xFF654C37), Color(0xFF654C37)),
+    listOf(Color(0xFFD9A99A), Color(0xFF5A3934), Color(0xFF5A3934)),
+    listOf(Color(0xFFA9C4C4), Color(0xFF315B5C), Color(0xFF315B5C)),
+    listOf(Color(0xFFB8C9B7), Color(0xFF3C5C4C), Color(0xFF3C5C4C)),
+    listOf(Color(0xFFC9BDD0), Color(0xFF55465D), Color(0xFF55465D))
+)
 
 private enum class MainTab(val label: String) {
     HOME("Início"), EXPLORE("Explorar"), FAVORITES("Favoritos"), LOCATION("Localização")
@@ -482,15 +496,29 @@ private fun SintonizaApp() {
         }
     }
 
+    val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(selectedTab, selectedTag, selectedCountryCode, searchQuery.isBlank(), loadKey) {
+        listState.scrollToItem(0)
+    }
+    BackHandler(enabled = selectedTab != MainTab.HOME && !showNowPlaying && !showCountryDialog && !showLocationDialog) {
+        focusManager.clearFocus()
+        searchQuery = ""; selectedTag = ""; page = 0
+        selectedTab = MainTab.HOME
+        loadKey++
+    }
+
     Box(Modifier.fillMaxSize().background(palette.background)) {
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .widthIn(max = 520.dp)
                 .fillMaxHeight(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = 178.dp + bottomInset)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = (if (keyboardOpen) 24.dp else 190.dp) + bottomInset)
         ) {
           item(key = "top") { Column {
             Header(
@@ -590,7 +618,7 @@ private fun SintonizaApp() {
             }
           } }
           if (!loading && stations.isNotEmpty()) {
-            items(stations, key = { it.id }) { station ->
+            items(stations, key = { it.id }, contentType = { "station" }) { station ->
                 Box(Modifier.padding(bottom = 9.dp)) {
                     StationCard(
                         station = station,
@@ -650,7 +678,7 @@ private fun SintonizaApp() {
           } }
         }
 
-        Column(
+        if (!keyboardOpen) Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -802,16 +830,15 @@ private fun Header(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(
                 onClick = onThemeClick,
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(palette.surface)
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(palette.surface)
             ) {
                 Icon(if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, contentDescription = "Alternar tema", tint = palette.text, modifier = Modifier.size(19.dp))
             }
             Surface(
-                modifier = Modifier.height(40.dp).widthIn(max = 155.dp).clickable(onClick = onLocationClick),
+                modifier = Modifier.height(44.dp).widthIn(max = 155.dp).clickable(onClick = onLocationClick),
                 shape = RoundedCornerShape(14.dp),
                 color = palette.surface,
-                border = BorderStroke(1.dp, palette.line),
-                shadowElevation = 2.dp
+                border = BorderStroke(1.dp, palette.line)
             ) {
                 Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.petrol, modifier = Modifier.size(16.dp))
@@ -824,12 +851,12 @@ private fun Header(
 
 @Composable
 private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
     Surface(
         shape = RoundedCornerShape(17.dp),
         color = palette.surface,
         border = BorderStroke(1.dp, palette.line),
-        modifier = Modifier.fillMaxWidth().height(54.dp),
-        shadowElevation = 2.dp
+        modifier = Modifier.fillMaxWidth().height(54.dp)
     ) {
         Row(Modifier.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
@@ -839,6 +866,7 @@ private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange:
                 onValueChange = onQueryChange,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
                 decorationBox = { inner ->
                     Box {
@@ -849,8 +877,8 @@ private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange:
                 modifier = Modifier.weight(1f)
             )
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                    Text("×", color = palette.muted, fontSize = 23.sp)
+                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Limpar busca", tint = palette.muted, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -860,9 +888,10 @@ private fun SearchField(query: String, palette: SintonizaPalette, onQueryChange:
 @Composable
 private fun HeroCard(palette: SintonizaPalette, onDiscover: () -> Unit) {
     Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 202.dp).clip(RoundedCornerShape(25.dp))
+        modifier = Modifier.fillMaxWidth().heightIn(min = 202.dp)
+            .shadow(6.dp, RoundedCornerShape(25.dp))
+            .clip(RoundedCornerShape(25.dp))
             .background(Brush.linearGradient(listOf(palette.heroStart, palette.heroMiddle, palette.heroEnd)))
-            .shadow(10.dp, RoundedCornerShape(25.dp))
     ) {
         Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width + 8.dp.toPx(), size.height - 18.dp.toPx())
@@ -889,7 +918,7 @@ private fun HeroCard(palette: SintonizaPalette, onDiscover: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text("Tem sempre uma boa rádio por perto.", color = if (palette == DarkPalette) Color(0xFFF7F3E6) else Color(0xFF304840), fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             Spacer(Modifier.height(8.dp))
-            Text("Descubra estações da sua cidade e encontre novos sons pelo mundo.", color = if (palette == DarkPalette) Color(0xFFD9DDCF) else Color(0xFF52665A), fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Descubra estações da sua cidade e encontre novos sons pelo mundo.", color = if (palette == DarkPalette) Color(0xFFD9DDCF) else Color(0xFF52665A), fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(15.dp))
             Surface(
                 modifier = Modifier.clickable(onClick = onDiscover),
@@ -897,9 +926,9 @@ private fun HeroCard(palette: SintonizaPalette, onDiscover: () -> Unit) {
                 color = if (palette == DarkPalette) palette.yellow else palette.petrolDark,
                 shadowElevation = 4.dp
             ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = if (palette == DarkPalette) Color(0xFF293A32) else palette.cream, modifier = Modifier.size(15.dp))
-                    Text("Encontrar rádios próximas", color = if (palette == DarkPalette) Color(0xFF293A32) else palette.cream, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Encontrar rádios próximas", color = if (palette == DarkPalette) Color(0xFF293A32) else palette.cream, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -918,10 +947,10 @@ private fun SectionHeader(
         Column(Modifier.weight(1f)) {
             Text(title, color = palette.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
             Spacer(Modifier.height(4.dp))
-            Text(subtitle, color = palette.muted, fontSize = 12.sp)
+            Text(subtitle, color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (action != null && onAction != null) {
-            Text(action, color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clickable(onClick = onAction).padding(start = 8.dp, bottom = 3.dp))
+            Text(action, color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 8.dp))
         }
     }
 }
@@ -974,23 +1003,14 @@ private fun StationCard(
     onSelect: () -> Unit,
     onFavorite: () -> Unit
 ) {
-    val artColors = listOf(
-        listOf(Color(0xFFF2E0AB), Color(0xFFE4CC8D), Color(0xFF34483F)),
-        listOf(Color(0xFFE6C49B), Color(0xFF654C37), Color(0xFF654C37)),
-        listOf(Color(0xFFD9A99A), Color(0xFF5A3934), Color(0xFF5A3934)),
-        listOf(Color(0xFFA9C4C4), Color(0xFF315B5C), Color(0xFF315B5C)),
-        listOf(Color(0xFFB8C9B7), Color(0xFF3C5C4C), Color(0xFF3C5C4C)),
-        listOf(Color(0xFFC9BDD0), Color(0xFF55465D), Color(0xFF55465D))
-    )
-    val colors = artColors[(station.id.hashCode().ushr(1)) % artColors.size]
+    val colors = remember(station.id) { ArtColors[(station.id.hashCode().ushr(1)) % ArtColors.size] }
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
         color = palette.surface,
-        border = BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) palette.petrol.copy(alpha = 0.55f) else palette.line),
-        shadowElevation = 2.dp
+        border = BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) palette.petrol.copy(alpha = 0.55f) else palette.line)
     ) {
-        Row(Modifier.defaultMinSize(minHeight = 77.dp).padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.defaultMinSize(minHeight = 80.dp).padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StationLogo(
                 station = station,
                 size = 52.dp,
@@ -1000,24 +1020,24 @@ private fun StationCard(
                 textSize = 17.sp
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(station.name, color = palette.text, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(station.name, color = palette.text, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(5.dp))
-                Text(station.subtitle, color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(station.subtitle, color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 val distanceText = station.distanceKm?.let(::formatDistance)
                     ?: listOf(station.genreLabel, station.countryCode.takeIf { it.isNotBlank() }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
-                Text("●  $distanceText", color = palette.petrol, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("●  $distanceText", color = palette.petrol, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconButton(
                     onClick = onFavorite,
-                    modifier = Modifier.size(37.dp).clip(RoundedCornerShape(13.dp)).background(if (isFavorite) palette.yellowWash else palette.surface2)
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (isFavorite) palette.yellowWash else palette.surface2)
                 ) {
                     Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", tint = if (isFavorite) Color(0xFFA77E32) else palette.muted, modifier = Modifier.size(17.dp))
                 }
                 IconButton(
                     onClick = onSelect,
-                    modifier = Modifier.size(37.dp).clip(RoundedCornerShape(13.dp)).background(palette.yellow)
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(palette.yellow)
                 ) {
                     Icon(if (isCurrent) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow, contentDescription = "Tocar ${station.name}", tint = Color(0xFF3D4A3D), modifier = Modifier.size(19.dp))
                 }
@@ -1044,9 +1064,9 @@ private fun GenreRow(palette: SintonizaPalette, onSelect: (String, String) -> Un
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.line)
             ) {
-                Row(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 15.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(emoji, fontSize = 15.sp)
-                    Text(label, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(label, color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1059,17 +1079,16 @@ private fun RegionCard(palette: SintonizaPalette, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(19.dp),
         color = palette.surface,
-        border = BorderStroke(1.dp, palette.line),
-        shadowElevation = 2.dp
+        border = BorderStroke(1.dp, palette.line)
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(palette.yellowWash, palette.sage.copy(alpha = 0.45f)))), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Public, contentDescription = null, tint = palette.petrolDark, modifier = Modifier.size(21.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("Rádios do Brasil e do mundo", color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Rádios do Brasil e do mundo", color = palette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text("Descubra novas estações por país, idioma ou cidade.", color = palette.muted, fontSize = 11.sp, lineHeight = 15.sp)
+                Text("Descubra novas estações por país, idioma ou cidade.", color = palette.muted, fontSize = 12.sp, lineHeight = 15.sp)
             }
             Icon(Icons.Rounded.ArrowForward, contentDescription = "Explorar regiões", tint = palette.muted, modifier = Modifier.size(18.dp))
         }
@@ -1082,9 +1101,9 @@ private fun EmptyState(palette: SintonizaPalette, text: String, onRetry: () -> U
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.Radio, contentDescription = null, tint = palette.muted, modifier = Modifier.size(30.dp))
             Spacer(Modifier.height(9.dp))
-            Text(text, color = palette.muted, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(text, color = palette.muted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Spacer(Modifier.height(10.dp))
-            Text("Tentar novamente", color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onRetry).padding(6.dp))
+            Text("Tentar novamente", color = palette.petrol, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onRetry).padding(horizontal = 14.dp, vertical = 12.dp))
         }
     }
 }
@@ -1105,7 +1124,7 @@ private fun MiniPlayer(
     val playerInitials = station?.initials ?: "♪"
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp).padding(bottom = 9.dp)
-            .shadow(13.dp, RoundedCornerShape(18.dp))
+            .shadow(8.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(palette.miniStart, palette.miniMiddle, palette.miniEnd)))
             .clickable(onClick = onOpen)
@@ -1123,18 +1142,18 @@ private fun MiniPlayer(
             fallbackText = playerInitials
         )
         Column(Modifier.weight(1f)) {
-            Text(playerTitle, color = palette.onMiniPlayer, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(playerSubtitle, color = palette.onMiniPlayer.copy(alpha = 0.76f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(playerTitle, color = palette.onMiniPlayer, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(playerSubtitle, color = palette.onMiniPlayer.copy(alpha = 0.78f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = palette.yellow, modifier = Modifier.size(13.dp))
-                Text(when { buffering -> "CONECTANDO"; playing -> "TOCANDO AGORA"; else -> "PRONTO PARA OUVIR" }, color = palette.onMiniPlayer.copy(alpha = 0.86f), fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+                Text(when { buffering -> "CONECTANDO"; playing -> "TOCANDO AGORA"; else -> "PRONTO PARA OUVIR" }, color = palette.onMiniPlayer.copy(alpha = 0.86f), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
             }
         }
-        IconButton(onClick = onFavorite, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onFavorite, modifier = Modifier.size(44.dp)) {
             Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Favoritar rádio atual", tint = if (isFavorite) palette.yellow else Color(0xFFE9F0E6), modifier = Modifier.size(18.dp))
         }
-        IconButton(onClick = onPlayPause, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(palette.yellow)) {
-            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) "Pausar" else "Reproduzir", tint = Color(0xFF293A32), modifier = Modifier.size(23.dp))
+        IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(palette.yellow)) {
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) "Pausar" else "Reproduzir", tint = Color(0xFF293A32), modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -1147,7 +1166,7 @@ private fun BottomNavigation(selected: MainTab, palette: SintonizaPalette, onSel
         border = BorderStroke(1.dp, palette.line),
         shadowElevation = 8.dp
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             MainTab.entries.forEach { tab ->
                 val active = selected == tab
                 val icon = when (tab) {
@@ -1157,15 +1176,15 @@ private fun BottomNavigation(selected: MainTab, palette: SintonizaPalette, onSel
                     MainTab.LOCATION -> Icons.Rounded.LocationOn
                 }
                 Column(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                        .background(if (active) palette.sage.copy(alpha = 0.20f) else Color.Transparent)
-                        .clickable { onSelect(tab) }
-                        .padding(vertical = 6.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(15.dp))
+                        .background(if (active) palette.sage.copy(alpha = 0.28f) else Color.Transparent)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(tab) }
+                        .padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                 ) {
-                    Icon(icon, contentDescription = null, tint = if (active) palette.petrolDark else palette.muted, modifier = Modifier.size(19.dp))
-                    Text(tab.label, color = if (active) palette.petrolDark else palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Icon(icon, contentDescription = null, tint = if (active) palette.petrolDark else palette.muted, modifier = Modifier.size(24.dp))
+                    Text(tab.label, color = if (active) palette.petrolDark else palette.muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -1201,17 +1220,17 @@ private fun CountryPickerDialog(
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(filtered, key = { it.code }) { country ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { onSelect(country) }.padding(vertical = 10.dp, horizontal = 3.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSelect(country) }.padding(vertical = 10.dp, horizontal = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(country.name, color = palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(country.name, color = palette.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Text("${country.stationCount}", color = palette.muted, fontSize = 11.sp)
                         }
                         Divider(color = palette.line)
                     }
                     if (filtered.isEmpty()) item { Text("Nenhum país encontrado.", color = palette.muted, modifier = Modifier.padding(14.dp)) }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Fechar", color = palette.petrol) }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text("Fechar", color = palette.petrol) }
             }
         }
     }
@@ -1230,10 +1249,10 @@ private fun NowPlayingDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = palette.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("TOCANDO NO SINTONIZA", color = palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Text("×", color = palette.muted, fontSize = 24.sp) }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = palette.muted, modifier = Modifier.size(22.dp)) }
                 }
                 Spacer(Modifier.height(16.dp))
                 StationLogo(
@@ -1248,25 +1267,26 @@ private fun NowPlayingDialog(
                 Spacer(Modifier.height(20.dp))
                 Text(station.name, color = palette.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
-                Text(station.subtitle, color = palette.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(station.subtitle, color = palette.muted, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 if (station.tags.isNotBlank()) {
                     Spacer(Modifier.height(5.dp))
                     Text(station.tags, color = palette.petrol, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(23.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-                    IconButton(onClick = onFavorite, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onFavorite, modifier = Modifier.size(52.dp)) {
                         Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "Favoritar", tint = if (isFavorite) palette.red else palette.petrol, modifier = Modifier.size(24.dp))
                     }
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(66.dp).clip(CircleShape).background(palette.yellow)) {
+                    IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp).clip(CircleShape).background(palette.yellow)) {
                         Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) "Pausar" else "Reproduzir", tint = palette.petrolDark, modifier = Modifier.size(34.dp))
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(52.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Fechar player", tint = palette.muted, modifier = Modifier.size(22.dp))
                     }
                 }
                 Spacer(Modifier.height(9.dp))
-                Text(when { buffering -> "Conectando à transmissão..."; playing -> "Transmitindo ao vivo"; else -> "Reprodução pausada" }, color = palette.muted, fontSize = 11.sp)
+                if (buffering) CircularProgressIndicator(Modifier.size(16.dp), color = palette.petrol, strokeWidth = 2.dp)
+                Text(when { buffering -> "Conectando à transmissão..."; playing -> "Transmitindo ao vivo"; else -> "Reprodução pausada" }, color = palette.muted, fontSize = 12.sp)
             }
         }
     }
