@@ -134,8 +134,23 @@ class RadioBrowserRepository {
 
     suspend fun countAndResolveStation(station: RadioStation): String = withContext(Dispatchers.IO) {
         // Conta a reprodução no diretório; o stream_resolved já veio decodificado no resultado da estação.
-        requestObject("/json/url/${station.id}", emptyMap())
-        station.streamUrl
+        runCatching { requestObject("/json/url/${station.id}", emptyMap()) }
+        resolvePlaylist(station.streamUrl)
+    }
+
+    // Alguns cadastros apontam para playlists (.pls, .m3u, .asx) em vez do stream; o player não as abre.
+    private fun resolvePlaylist(url: String): String {
+        val lower = url.substringBefore('?').lowercase()
+        val isPlaylist = lower.endsWith(".pls") || lower.endsWith(".m3u") || lower.endsWith(".asx")
+        if (!isPlaylist) return url
+        return runCatching {
+            val request = Request.Builder().url(url).header("User-Agent", "Sintoniza/1.0.0 (Android; Morfy3D)").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use url
+                val body = response.body?.string().orEmpty().take(20_000)
+                Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(body)?.value ?: url
+            }
+        }.getOrDefault(url)
     }
 
     private fun requestArray(path: String, params: Map<String, String>): List<RadioStation> =
