@@ -44,12 +44,12 @@ class RadioBrowserRepository {
         if (countryCode.isNotBlank()) params["countrycode"] = countryCode.uppercase()
         if (tag.isNotBlank()) params["tag"] = tag
         if (geoOnly) params["has_geo_info"] = "true"
-        requestArray("/json/stations/search", params)
+        tidy(requestArray("/json/stations/search", params))
     }
 
     suspend fun getGlobalStations(offset: Int = 0, limit: Int = 50): List<RadioStation> =
         withContext(Dispatchers.IO) {
-            requestArray(
+            tidy(requestArray(
                 "/json/stations",
                 mapOf(
                     "limit" to limit.coerceIn(1, 1000).toString(),
@@ -58,7 +58,7 @@ class RadioBrowserRepository {
                     "order" to "clickcount",
                     "reverse" to "true"
                 )
-            )
+            ))
         }
 
     suspend fun searchEverywhere(query: String, countryCode: String = ""): List<RadioStation> =
@@ -78,31 +78,68 @@ class RadioBrowserRepository {
                 if (countryCode.isNotBlank()) params["countrycode"] = countryCode
                 val items = requestArray("/json/stations/search", params)
                 items.forEach { collected.putIfAbsent(it.id, it) }
-                if (collected.size >= 100) break
+                if (collected.size >= 100 || (field == "name" && collected.size >= 20)) break
             }
-            collected.values.toList()
+            tidy(collected.values.toList())
         }
 
+    /**
+     * Rádios perto de você: primeiro as que citam a cidade no nome, depois as mais próximas
+     * pela distância real (o diretório ordena por coordenadas, não por estado).
+     */
     suspend fun getNearbyStations(
         latitude: Double,
         longitude: Double,
         countryCode: String,
-        limit: Int = 1000
+        city: String = "",
+        limit: Int = 120
     ): List<RadioStation> = withContext(Dispatchers.IO) {
-        val params = linkedMapOf(
-            "limit" to limit.coerceIn(50, 5000).toString(),
-            "hidebroken" to "true",
-            "order" to "clickcount",
-            "reverse" to "true",
-            "has_geo_info" to "true"
-        )
-        if (countryCode.isNotBlank()) params["countrycode"] = countryCode
-        val stations = requestArray("/json/stations/search", params)
-        stations.mapNotNull { station ->
-            val lat = station.latitude ?: return@mapNotNull null
-            val lon = station.longitude ?: return@mapNotNull null
-            station.copy(distanceKm = distanceKm(latitude, longitude, lat, lon))
-        }.sortedBy { it.distanceKm }
+        fun withDistance(list: List<RadioStation>) = list.map { st ->
+            val lat = st.latitude; val lon = st.longitude
+            if (lat != null && lon != null && !(lat == 0.0 && lon == 0.0)) st.copy(distanceKm = distanceKm(latitude, longitude, lat, lon)) else st
+        }
+        val byDistance = runCatching {
+            requestArray(
+                "/json/stations/search",
+                mapOf(
+                    "limit" to limit.toString(), "hidebroken" to "true", "has_geo_info" to "true",
+                    "order" to "geo_distance", "geo_lat" to latitude.toString(), "geo_long" to longitude.toString()
+                )
+            )
+        }.getOrDefault(emptyList())
+        val geo = withDistance(
+            byDistance.ifEmpty {
+                // Espelho sem ordenação por distância: pega as mais populares do país e ordena aqui.
+                val params = linkedMapOf("limit" to "1000", "hidebroken" to "true", "order" to "clickcount", "reverse" to "true", "has_geo_info" to "true")
+                if (countryCode.isNotBlank()) params["countrycode"] = countryCode
+                requestArray("/json/stations/search", params)
+            }
+        ).filter { it.distanceKm != null }.sortedBy { it.distanceKm }
+
+        val cityKey = plain(city)
+        val inCity = if (cityKey.length >= 3) {
+            runCatching {
+                val params = linkedMapOf("name" to city, "limit" to "60", "hidebroken" to "true", "order" to "clickcount", "reverse" to "true")
+                if (countryCode.isNotBlank()) params["countrycode"] = countryCode
+                withDistance(requestArray("/json/stations/search", params))
+                    .filter { plain(it.name).contains(cityKey) }
+                    .sortedBy { it.distanceKm ?: Double.MAX_VALUE }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        tidy(inCity + geo).take(limit)
+    }
+
+    private fun plain(text: String): String =
+        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").filter { it.isLetterOrDigit() }
+
+    /** Limpa a lista: nomes arrumados, sem repetidas (mesmo nome) e sem cadastros quebrados. */
+    private fun tidy(list: List<RadioStation>): List<RadioStation> {
+        val seen = HashSet<String>()
+        return list.map { it.copy(name = it.name.replace(Regex("\\s+"), " ").trim().trim('-', '_', '|', '.', ' ')) }
+            .filter { it.name.length in 2..60 }
+            .filter { seen.add(plain(it.name).ifBlank { it.id }) }
     }
 
     suspend fun getCountries(): List<RadioCountry> = withContext(Dispatchers.IO) {
@@ -134,8 +171,55 @@ class RadioBrowserRepository {
 
     suspend fun countAndResolveStation(station: RadioStation): String = withContext(Dispatchers.IO) {
         // Conta a reprodução no diretório; o stream_resolved já veio decodificado no resultado da estação.
-        requestObject("/json/url/${station.id}", emptyMap())
-        station.streamUrl
+        runCatching { requestObject("/json/url/${station.id}", emptyMap()) }
+        resolvePlaylist(station.streamUrl)
+    }
+
+    /** Outras fontes para a mesma rádio, usadas quando o stream principal não toca. */
+    suspend fun alternativeStreams(station: RadioStation): List<String> = withContext(Dispatchers.IO) {
+        val original = station.streamUrl
+        val swapped = when {
+            original.startsWith("https://", true) -> "http://" + original.substring(8)
+            original.startsWith("http://", true) -> "https://" + original.substring(7)
+            else -> null
+        }
+        fun norm(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
+        val target = norm(station.name)
+        val similar = runCatching {
+            requestArray(
+                "/json/stations/search",
+                buildMap {
+                    put("name", station.name)
+                    if (station.countryCode.isNotBlank()) put("countrycode", station.countryCode)
+                    put("hidebroken", "true")
+                    put("order", "clickcount")
+                    put("reverse", "true")
+                    put("limit", "12")
+                }
+            )
+        }.getOrDefault(emptyList())
+            .filter { it.id != station.id && norm(it.name).let { n -> n == target || n.contains(target) || target.contains(n) } }
+            .map { it.streamUrl }
+        (listOfNotNull(swapped) + similar)
+            .filter { it.isNotBlank() && !it.equals(original, true) }
+            .distinct()
+            .take(5)
+            .map { resolvePlaylist(it) }
+    }
+
+    // Alguns cadastros apontam para playlists (.pls, .m3u, .asx) em vez do stream; o player não as abre.
+    private fun resolvePlaylist(url: String): String {
+        val lower = url.substringBefore('?').lowercase()
+        val isPlaylist = lower.endsWith(".pls") || lower.endsWith(".m3u") || lower.endsWith(".asx")
+        if (!isPlaylist) return url
+        return runCatching {
+            val request = Request.Builder().url(url).header("User-Agent", "Sintoniza/1.0.0 (Android; Morfy3D)").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use url
+                val body = response.body?.string().orEmpty().take(20_000)
+                Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(body)?.value ?: url
+            }
+        }.getOrDefault(url)
     }
 
     private fun requestArray(path: String, params: Map<String, String>): List<RadioStation> =
