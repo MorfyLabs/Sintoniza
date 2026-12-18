@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sintoniza — nova proposta de design</title>
+<style>
+:root{
+  --bg:#0f1815;--bg2:#16231f;--card:#1b2b26;--card2:#223630;--line:rgba(226,235,222,.09);
+  --text:#f2efe4;--muted:#a3b3a8;--teal:#2f6f66;--teal2:#4a9a8a;--gold:#f0cf7a;--gold2:#e0b955;--coral:#e58f78;
+}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:48px;flex-wrap:wrap;padding:32px;
+  font-family:"Segoe UI",system-ui,sans-serif;color:var(--text);
+  background:radial-gradient(1200px 700px at 20% 0%,#1d3a33 0%,transparent 60%),radial-gradient(900px 600px at 100% 100%,#3a331a 0%,transparent 55%),#0a100e}
+.side{max-width:300px}
+.side h1{font-size:30px;letter-spacing:-1px;margin-bottom:10px}
+.side h1 b{color:var(--gold)}
+.side p{color:var(--muted);line-height:1.55;font-size:14px;margin-bottom:14px}
+.side li{color:var(--muted);font-size:13px;line-height:1.9;margin-left:18px}
+.phone{width:390px;height:800px;border-radius:46px;background:var(--bg);border:9px solid #060a09;
+  box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 1.5px #2a3a35;position:relative;overflow:hidden}
+.screen{position:absolute;inset:0;overflow-y:auto;padding:46px 18px 200px;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.status{position:absolute;top:0;left:0;right:0;height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-size:12px;font-weight:600;z-index:5;background:linear-gradient(var(--bg),transparent)}
+.notch{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:84px;height:22px;background:#000;border-radius:20px;z-index:6}
+header{display:flex;align-items:center;justify-content:space-between;margin:10px 0 22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:21px;letter-spacing:-.8px}
+.brand i{color:var(--gold);font-style:normal}
+.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#3b8576,#1f4d46);display:grid;place-items:center;box-shadow:0 6px 18px rgba(47,111,102,.5)}
+.chip{display:flex;align-items:center;gap:6px;height:42px;padding:0 13px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:12.5px;font-weight:700}
+.hello small{display:block;color:var(--muted);font-size:12px;letter-spacing:.14em;font-weight:700;margin-bottom:6px}
+.hello h2{font-size:30px;line-height:1.1;letter-spacing:-1.2px;font-weight:800}
+.hello h2 span{background:linear-gradient(90deg,var(--gold),var(--teal2));-webkit-background-clip:text;color:transparent}
+.search{margin:18px 0;height:54px;border-radius:18px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px;color:var(--muted);font-size:14px}
+.hero{position:relative;overflow:hidden;border-radius:26px;padding:22px;min-height:196px;
+  background:linear-gradient(135deg,#2d6a5f 0%,#1f4a43 55%,#15332e 100%);border:1px solid rgba(240,207,122,.18);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.hero:before,.hero:after{content:"";position:absolute;right:-70px;bottom:-70px;border-radius:50%;border:1px solid rgba(240,207,122,.25)}
+.hero:before{width:240px;height:240px}.hero:after{width:340px;height:340px;border-color:rgba(240,207,122,.12)}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;letter-spacing:.14em;color:var(--gold)}
+.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 0 var(--coral);animation:p 1.6s infinite}
+@keyframes p{70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.hero h3{font-size:25px;line-height:1.1;letter-spacing:-.9px;margin:12px 0 8px;max-width:230px}
+.hero p{font-size:13px;color:#cfe0d6;max-width:230px;line-height:1.45}
+.btn{display:inline-flex;align-items:center;gap:8px;margin-top:16px;height:46px;padding:0 18px;border-radius:15px;background:var(--gold);color:#2b2a14;font-weight:800;font-size:13.5px;box-shadow:0 8px 20px rgba(240,207,122,.3)}
+.eq{position:absolute;right:26px;top:26px;display:flex;gap:4px;align-items:flex-end;height:44px}
+.eq span{width:6px;border-radius:3px;background:var(--gold);animation:e 1s infinite ease-in-out}
+.eq span:nth-child(2){animation-delay:.2s}.eq span:nth-child(3){animation-delay:.4s}.eq span:nth-child(4){animation-delay:.6s}
+@keyframes e{0%,100%{height:10px}50%{height:44px}}
+.sec{display:flex;justify-content:space-between;align-items:end;margin:28px 0 14px}
+.sec h4{font-size:19px;letter-spacing:-.5px}.sec small{color:var(--muted);font-size:12px;display:block;margin-top:3px}
+.sec a{color:var(--gold);font-weight:800;font-size:13px}
+.genres{display:flex;gap:9px;overflow:auto;margin:0 -18px;padding:0 18px;scrollbar-width:none}
+.genre{flex:none;height:44px;padding:0 16px;border-radius:15px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px}
+.genre.on{background:var(--gold);color:#2b2a14;border-color:transparent}
+.st{display:flex;align-items:center;gap:13px;padding:12px;margin-bottom:10px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
+.st.cur{border-color:rgba(240,207,122,.55);background:linear-gradient(90deg,rgba(240,207,122,.1),var(--card))}
+.art{width:56px;height:56px;border-radius:17px;flex:none;display:grid;place-items:center;font-weight:900;font-size:18px;color:#1b2a24}
+.st div.t{flex:1;min-width:0}
+.st b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st span.s{display:block;color:var(--muted);font-size:12px;margin:3px 0}
+.st em{font-style:normal;color:var(--teal2);font-size:11px;font-weight:800}
+.ib{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--card2);color:var(--muted);flex:none}
+.ib.p{background:var(--gold);color:#2b2a14}
+.ib.f{color:var(--gold)}
+.mini{position:absolute;left:12px;right:12px;bottom:88px;display:flex;align-items:center;gap:11px;padding:9px;border-radius:22px;
+  background:rgba(34,70,62,.88);backdrop-filter:blur(16px);border:1px solid rgba(240,207,122,.22);box-shadow:0 14px 34px rgba(0,0,0,.5);z-index:4}
+.mini .art{width:48px;height:48px;border-radius:15px;font-size:15px}
+.mini .t{flex:1;min-width:0}.mini b{font-size:14px;display:block}.mini small{font-size:10.5px;letter-spacing:.12em;color:var(--gold);font-weight:800}
+.bar{height:3px;border-radius:2px;background:rgba(255,255,255,.15);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:40%;background:var(--gold);animation:b 6s infinite linear}
+@keyframes b{to{width:100%}}
+nav{position:absolute;left:0;right:0;bottom:0;padding:8px 12px 20px;display:flex;gap:4px;background:linear-gradient(transparent,var(--bg) 35%);z-index:4}
+nav div{flex:1;min-height:58px;border-radius:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted)}
+nav div.on{background:rgba(240,207,122,.13);color:var(--gold);font-weight:800}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hint{font-size:12px;color:#6f8379;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="side">
+  <h1>sintoniza<b>.</b> <br>novo visual</h1>
+  <p>Proposta escura com verde-petróleo e dourado, pensada para o celular. Role dentro do celular ao lado.</p>
+  <ul>
+    <li>Botões de toque com 44 px ou mais</li>
+    <li>Rádio tocando destacada na lista</li>
+    <li>Mini player com vidro fosco e progresso</li>
+    <li>Barra de baixo sempre acima dos botões do Android</li>
+  </ul>
+  <p class="hint">É um mockup em HTML, ainda não é o app Android.</p>
+</div>
+
+<div class="phone">
+  <div class="notch"></div>
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="screen">
+    <header>
+      <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" style="stroke:#f0cf7a;width:24px;height:24px"><path d="M2 12c2-5 4-5 5 0s3 5 5 0 3-5 5 0 3 5 5 0"/></svg></div>sintoniza<i>.</i></div>
+      <div class="chip"><svg viewBox="0 0 24 24" style="width:16px;stroke:#4a9a8a"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Maringá</div>
+    </header>
+
+    <div class="hello"><small>BEM-VINDO</small><h2>O que você quer <span>ouvir</span> hoje?</h2></div>
+    <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Buscar rádio, cidade ou estilo…</div>
+
+    <div class="hero">
+      <div class="eq"><span></span><span></span><span></span><span></span></div>
+      <div class="live">SUA REGIÃO, SUA MÚSICA</div>
+      <h3>Tem sempre uma boa rádio por perto.</h3>
+      <p>Descubra estações da sua cidade e sons do mundo todo.</p>
+      <div class="btn"><svg viewBox="0 0 24 24" style="width:18px"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Encontrar rádios próximas</div>
+    </div>
+
+    <div class="sec"><div><h4>Escolha seu estilo</h4><small>Encontre do seu jeito</small></div></div>
+    <div class="genres"><div class="genre on">🎶 Todas</div><div class="genre">🤠 Sertanejo</div><div class="genre">⭐ Pop</div><div class="genre">🎸 Rock</div><div class="genre">🎵 MPB</div><div class="genre">📰 Notícias</div></div>
+
+    <div class="sec"><div><h4>Perto de você</h4><small>Estações para ouvir agora</small></div><a>Ver todas</a></div>
+
+    <div class="st cur"><div class="art" style="background:linear-gradient(135deg,#f0cf7a,#e0b955)">RT</div><div class="t"><b>Rádio T Maringá</b><span class="s">Maringá · Pop e variedades</span><em>● AO VIVO · 1,2 km</em></div><div class="ib f"><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg></div><div class="ib p"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div></div>
+    <div class="st"><div class="art" style="background:linear-gradient(135deg,#a9d4c8,#5fa595)">CB</div><div class="t"><b>CBN Maringá</b><span class="s">Notícias · Maringá</span><em>● 2,4 km</em></div><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg></div><div class="ib p"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M8 5l11 7-11 7z"/></svg></div></div>
+    <div class="st"><div class="art" style="background:linear-gradient(135deg,#e6b9a8,#d4806b)">JP</div><div class="t"><b>Jovem Pan Maringá</b><span class="s">Pop · Variedades</span><em>● 3,1 km</em></div><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg></div><div class="ib p"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M8 5l11 7-11 7z"/></svg></div></div>
+    <div class="st"><div class="art" style="background:linear-gradient(135deg,#cbbfe0,#8f7bb5)">SP</div><div class="t"><b>Sertaneja Paraná</b><span class="s">Sertanejo · Paraná</span><em>● 5,0 km</em></div><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg></div><div class="ib p"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M8 5l11 7-11 7z"/></svg></div></div>
+  </div>
+
+  <div class="mini">
+    <div class="art" style="background:linear-gradient(135deg,#f0cf7a,#e0b955)">RT</div>
+    <div class="t"><b>Rádio T Maringá</b><small>TOCANDO AGORA</small><div class="bar"><i></i></div></div>
+    <div class="ib f" style="background:transparent"><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg></div>
+    <div class="ib p" style="width:48px;height:48px;border-radius:16px"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+  </div>
+
+  <nav>
+    <div class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Início</div>
+    <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explorar</div>
+    <div><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.2 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>Favoritos</div>
+    <div><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Localização</div>
+  </nav>
+</div>
+</body>
+</html>

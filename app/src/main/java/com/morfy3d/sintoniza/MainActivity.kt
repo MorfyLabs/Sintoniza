@@ -123,6 +123,7 @@ import com.morfy3d.sintoniza.data.RadioBrowserRepository
 import com.morfy3d.sintoniza.data.RadioCountry
 import com.morfy3d.sintoniza.data.RadioStation
 import com.morfy3d.sintoniza.data.formatDistance
+import com.morfy3d.sintoniza.update.Updater
 import com.morfy3d.sintoniza.data.radioStationFromJson
 import com.morfy3d.sintoniza.data.toJsonString
 import androidx.core.view.WindowInsetsCompat
@@ -218,7 +219,16 @@ private fun SintonizaApp() {
     var showCountryDialog by remember { mutableStateOf(false) }
     var countrySearch by remember { mutableStateOf("") }
     var currentStation by remember { mutableStateOf<RadioStation?>(null) }
-    var lastStation by remember { mutableStateOf(radioStationFromJson(prefs.getString("last_station", null))) }
+    var recents by remember {
+        mutableStateOf(
+            runCatching {
+                val arr = org.json.JSONArray(prefs.getString("recent_stations", "[]"))
+                (0 until arr.length()).mapNotNull { radioStationFromJson(arr.optString(it)) }
+            }.getOrDefault(emptyList()).ifEmpty { listOfNotNull(radioStationFromJson(prefs.getString("last_station", null))) }
+        )
+    }
+    val lastStation = recents.firstOrNull()
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingStation by remember { mutableStateOf<RadioStation?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(controller?.isPlaying == true) }
@@ -484,8 +494,8 @@ private fun SintonizaApp() {
 
     fun playStation(station: RadioStation) {
         currentStation = station
-        lastStation = station
-        prefs.edit().putString("last_station", station.toJsonString()).apply()
+        recents = (listOf(station) + recents.filter { it.id != station.id }).take(10)
+        prefs.edit().putString("recent_stations", org.json.JSONArray(recents.map { it.toJsonString() }).toString()).apply()
         val player = controller
         if (player == null) {
             pendingStation = station
@@ -521,8 +531,29 @@ private fun SintonizaApp() {
 
     val listState = rememberLazyListState()
     val bigStation = lastStation ?: FeaturedStations.radioT
-    val shownStations = remember(stations, selectedTab, bigStation.id) {
-        if (selectedTab == MainTab.HOME) stations.filter { it.id != bigStation.id }.take(8) else stations
+    val recentList = remember(recents) { recents.drop(1) }
+    val shownStations = remember(stations, selectedTab, recents) {
+        if (selectedTab == MainTab.HOME) {
+            val used = recents.map { it.id }.toSet() + FeaturedStations.radioT.id.takeIf { recents.isEmpty() }.orEmpty()
+            stations.filter { it.id !in used }.take(if (recents.size > 1) 5 else 8)
+        } else stations
+    }
+    val renderStation: @Composable (RadioStation) -> Unit = { station ->
+        Box(Modifier.padding(bottom = 9.dp)) {
+            StationCard(
+                station = station,
+                palette = palette,
+                isFavorite = station.id in favoriteIds,
+                isCurrent = currentStation?.id == station.id,
+                onSelect = { playStation(station) },
+                onFavorite = {
+                    val next = favoriteIds.toMutableSet()
+                    if (!next.add(station.id)) next.remove(station.id)
+                    saveFavorites(next)
+                    announce(if (station.id in next) "Adicionada aos favoritos" else "Removida dos favoritos")
+                }
+            )
+        }
     }
     val miniVisible = selectedTab != MainTab.HOME && currentStation != null
     val focusManager = LocalFocusManager.current
@@ -595,8 +626,10 @@ private fun SintonizaApp() {
                         onSearch = { selectedTab = MainTab.EXPLORE }
                     )
                     Spacer(Modifier.height(28.dp))
-                    Text("Outras rádios para você", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
-                    Spacer(Modifier.height(14.dp))
+                    if (recentList.isEmpty()) {
+                        Text("Sugestões para você", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
+                        Spacer(Modifier.height(14.dp))
+                    }
                 }
                 MainTab.EXPLORE -> {
                     Text("Explorar rádios", color = palette.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
@@ -650,24 +683,19 @@ private fun SintonizaApp() {
                 )
             }
           } }
+          if (selectedTab == MainTab.HOME && recentList.isNotEmpty()) {
+            item(key = "recent-h") {
+                Text("Últimas rádios ouvidas", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, modifier = Modifier.padding(bottom = 14.dp))
+            }
+            items(recentList, key = { "r-" + it.id }, contentType = { "station" }) { station -> renderStation(station) }
+          }
           if (!loading && shownStations.isNotEmpty()) {
-            items(shownStations, key = { it.id }, contentType = { "station" }) { station ->
-                Box(Modifier.padding(bottom = 9.dp)) {
-                    StationCard(
-                        station = station,
-                        palette = palette,
-                        isFavorite = station.id in favoriteIds,
-                        isCurrent = currentStation?.id == station.id,
-                        onSelect = { playStation(station) },
-                        onFavorite = {
-                            val next = favoriteIds.toMutableSet()
-                            if (!next.add(station.id)) next.remove(station.id)
-                            saveFavorites(next)
-                            announce(if (station.id in next) "Adicionada aos favoritos" else "Removida dos favoritos")
-                        }
-                    )
+            if (selectedTab == MainTab.HOME && recentList.isNotEmpty() && shownStations.isNotEmpty()) {
+                item(key = "sug-h") {
+                    Text("Sugestões para você", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, modifier = Modifier.padding(top = 18.dp, bottom = 14.dp))
                 }
             }
+            items(shownStations, key = { it.id }, contentType = { "station" }) { station -> renderStation(station) }
             if (selectedTab == MainTab.HOME) {
                 item(key = "more-home") {
                     Box(
@@ -703,6 +731,21 @@ private fun SintonizaApp() {
                     showCountryDialog = true
                     if (countries.isEmpty()) scope.launch { countries = runCatching { repository.getCountries() }.getOrDefault(emptyList()) }
                 })
+            }
+            if (selectedTab == MainTab.HOME) {
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.surface)
+                        .border(1.dp, palette.line, RoundedCornerShape(20.dp))
+                        .clickable { showUpdateDialog = true }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.yellow, modifier = Modifier.size(28.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Atualizar o app", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Versão ${BuildConfig.VERSION_NAME} · toque para ver se há novidade", color = palette.muted, fontSize = 13.sp)
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
           } }
@@ -754,6 +797,8 @@ private fun SintonizaApp() {
             )
         }
     }
+
+    if (showUpdateDialog) UpdateDialog(palette = palette, prefs = prefs, onDismiss = { showUpdateDialog = false })
 
     if (showLocationDialog) {
         AlertDialog(
@@ -1401,6 +1446,75 @@ private fun NowPlayingDialog(
                 Spacer(Modifier.height(9.dp))
                 if (buffering) CircularProgressIndicator(Modifier.size(16.dp), color = palette.petrol, strokeWidth = 2.dp)
                 Text(when { buffering -> "Conectando à transmissão..."; playing -> "Transmitindo ao vivo"; else -> "Reprodução pausada" }, color = palette.muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun UpdateDialog(palette: SintonizaPalette, prefs: android.content.SharedPreferences, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var token by remember { mutableStateOf(prefs.getString("gh_token", "") ?: "") }
+    var status by remember { mutableStateOf("Toque em \"Procurar atualização\" para ver se há uma versão nova.") }
+    var release by remember { mutableStateOf<Updater.Release?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+
+    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        Surface(shape = RoundedCornerShape(28.dp), color = palette.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Atualizar o app", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Versão instalada: ${BuildConfig.VERSION_NAME}", color = palette.muted, fontSize = 15.sp)
+                Text("Código de acesso do GitHub (só na primeira vez, o repositório é privado):", color = palette.muted, fontSize = 14.sp, lineHeight = 19.sp)
+                androidx.compose.material3.OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it; prefs.edit().putString("gh_token", it.trim()).apply() },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    placeholder = { Text("github_pat_...") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(status, color = palette.text, fontSize = 15.sp, lineHeight = 21.sp)
+                if (busy && progress > 0f) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { progress }, color = palette.yellow, modifier = Modifier.fillMaxWidth())
+                }
+                val found = release
+                val newer = found != null && found.versionCode > BuildConfig.VERSION_CODE
+                Box(
+                    Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp)).background(if (busy) palette.surface3 else palette.yellow)
+                        .clickable(enabled = !busy) {
+                            scope.launch {
+                                busy = true
+                                progress = 0f
+                                try {
+                                    if (newer && found != null) {
+                                        status = "Baixando a versão ${found.versionCode}..."
+                                        val apk = Updater.download(context, token, found) { progress = it }
+                                        status = if (Updater.install(context, apk)) "Pronto! Confirme a instalação na tela do Android."
+                                        else "Libere \"Instalar apps desta fonte\" para o Sintoniza e toque de novo."
+                                    } else {
+                                        status = "Procurando..."
+                                        val latest = Updater.latest(token)
+                                        release = latest
+                                        status = when {
+                                            latest == null -> "Nenhuma atualização publicada ainda (ou o código de acesso não permite ver o repositório)."
+                                            latest.versionCode > BuildConfig.VERSION_CODE -> "Há uma versão nova: ${latest.versionCode}. Toque em \"Baixar e instalar\"."
+                                            else -> "Você já está com a versão mais nova."
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    status = e.message ?: "Não foi possível atualizar. Verifique a internet."
+                                }
+                                busy = false
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (busy) "Aguarde..." else if (newer) "Baixar e instalar" else "Procurar atualização", color = Color(0xFF2A2208), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                }
+                TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text("Fechar", color = palette.petrol, fontSize = 16.sp) }
             }
         }
     }

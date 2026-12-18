@@ -15,9 +15,23 @@ android {
         applicationId = "com.morfy3d.sintoniza"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // Cada build do GitHub Actions tem número maior; é assim que o app sabe que há atualização.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "1.0.$build"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        // Chave fixa (vinda dos segredos do GitHub) para que as atualizações instalem por cima.
+        System.getenv("SINTONIZA_KEYSTORE_PATH")?.takeIf { it.isNotBlank() && file(it).exists() }?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("SINTONIZA_KEYSTORE_PASS")
+                keyAlias = "sintoniza"
+                keyPassword = System.getenv("SINTONIZA_KEYSTORE_PASS")
+            }
+        }
     }
 
     buildTypes {
@@ -25,7 +39,7 @@ android {
             // Build otimizado (R8 + recursos reduzidos): bem mais fluido que o debug.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
