@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101c18">
+<title>Sintoniza — rádios online</title>
+<meta name="description" content="Ouça rádios do Brasil e do mundo. Última rádio ouvida, favoritas e rádios perto de você.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#101c18;--card:#1a2c26;--card2:#243a33;--line:rgba(255,255,255,.12);--text:#fffdf5;--muted:#c3d2c8;--gold:#ffd873;--ink:#2a2208;--teal:#3f9585;--hero1:#2f7366;--hero2:#1f4a43;--hero3:#173a35}
+:root.light{--bg:#f4f0e5;--card:#fffdf7;--card2:#f0e9da;--line:rgba(49,79,73,.16);--text:#2d4540;--muted:#5d6e66;--gold:#e8c35a;--ink:#2a2208;--hero1:#f2e1b2;--hero2:#ebd7a0;--hero3:#c9dccb}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+body{min-height:100vh;background:radial-gradient(900px 500px at 50% -10%,rgba(63,149,133,.25),transparent 60%),var(--bg)}
+#app{max-width:520px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 18px 190px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fill{fill:currentColor;stroke:none}
+header{display:flex;align-items:center;justify-content:space-between;margin:6px 0 20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:22px;letter-spacing:-.8px}
+.brand img{width:44px;height:44px;border-radius:14px}.brand i{color:var(--gold);font-style:normal}
+.hbtn{display:flex;align-items:center;gap:6px;height:48px;min-width:48px;padding:0 13px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:14px;justify-content:center}
+.hbtn svg{width:20px;height:20px}.gold{color:var(--gold)}
+h1{font-size:28px;line-height:1.15;letter-spacing:-.6px;font-weight:800;margin-bottom:20px}h1 span{color:var(--gold)}
+h2{font-size:22px;font-weight:800;letter-spacing:-.4px;margin:28px 0 14px}
+.lbl{font-size:14px;font-weight:800;letter-spacing:.08em;color:var(--gold);margin-bottom:10px}
+.sub{color:var(--muted);font-size:15px;line-height:1.4}
+.big{position:relative;overflow:hidden;border-radius:30px;padding:22px 20px 20px;text-align:center;background:linear-gradient(160deg,var(--hero1),var(--hero2) 60%,var(--hero3));border:1.5px solid rgba(255,216,115,.35);box-shadow:0 20px 44px rgba(0,0,0,.25)}
+.big:before,.big:after{content:"";position:absolute;left:50%;top:92px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(255,216,115,.18);pointer-events:none}
+.big:before{width:230px;height:230px}.big:after{width:330px;height:330px;border-color:rgba(255,216,115,.09)}
+.big>*{position:relative}
+.big .logo{width:132px;height:132px;border-radius:36px;margin:0 auto 16px;font-size:44px;box-shadow:0 14px 30px rgba(0,0,0,.35)}
+.big h3{font-size:28px;line-height:1.1;letter-spacing:-.5px;color:#fffdf5}.big .sub{color:#cfe0d6;font-size:16px;margin:6px 0}
+:root.light .big h3{color:#2d4540}:root.light .big .sub{color:#4d6358}
+.state{display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:800;color:var(--gold);margin:4px 0 18px}
+:root.light .state{color:#7a5d12}
+.eq{display:inline-flex;gap:3px;align-items:flex-end;height:16px}.eq span{width:4px;height:5px;border-radius:2px;background:currentColor}
+.playing .eq span{animation:e 1s infinite ease-in-out}.eq span:nth-child(2){animation-delay:.25s}.eq span:nth-child(3){animation-delay:.5s}
+@keyframes e{0%,100%{height:5px}50%{height:16px}}
+.play{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:72px;border-radius:24px;background:var(--gold);color:var(--ink);font-size:21px;font-weight:900;box-shadow:0 10px 24px rgba(255,216,115,.25)}
+.play svg{width:34px;height:34px}
+.row2{display:flex;gap:10px;margin-top:12px}.sec{flex:1;height:56px;border-radius:18px;background:rgba(255,255,255,.12);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;color:var(--text)}
+:root.light .sec{background:rgba(255,255,255,.6)}
+.logo{position:relative;overflow:hidden;display:grid;place-items:center;font-weight:900;color:#1b2a24;background:linear-gradient(135deg,var(--g1),var(--g2))}
+.logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fffbf0;padding:9%}
+.item{display:flex;align-items:center;gap:10px;min-height:84px;padding:12px;margin-bottom:10px;border-radius:22px;background:var(--card);border:1px solid var(--line);cursor:pointer}
+.item.cur{border-color:rgba(255,216,115,.65)}
+.item .logo{width:58px;height:58px;border-radius:17px;font-size:19px;flex:none}
+.item .t{flex:1;min-width:0}.item b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:17px;line-height:1.2}
+.item small{display:block;color:var(--muted);font-size:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:46px;height:46px;display:grid;place-items:center;border-radius:15px;color:var(--muted);flex:none}.ib.on{color:var(--gold)}
+.go{width:54px;height:54px;border-radius:18px;background:var(--gold);color:var(--ink);display:grid;place-items:center;flex:none}
+.search{display:flex;align-items:center;gap:12px;height:58px;padding:0 16px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.search input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:17px;color:var(--text)}
+.chips{display:flex;gap:9px;overflow:auto;margin:18px -18px 0;padding:0 18px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:50px;padding:0 17px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:15px;display:flex;align-items:center;gap:7px}
+.chip.on{background:var(--gold);color:var(--ink);border-color:transparent}
+select{width:100%;height:56px;border-radius:18px;background:var(--card);border:1px solid var(--line);color:var(--text);font-size:16px;padding:0 14px;margin-top:14px}
+.more{display:flex;align-items:center;justify-content:center;height:60px;border-radius:20px;border:1.5px solid rgba(255,216,115,.5);color:var(--gold);font-size:17px;font-weight:800;margin-top:6px;width:100%}
+.empty{padding:22px;border-radius:20px;background:var(--card);border:1px solid var(--line);text-align:center;color:var(--muted);line-height:1.5}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--gold);animation:r .8s linear infinite;margin:34px auto}
+@keyframes r{to{transform:rotate(360deg)}}
+.card{display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--line);margin-top:14px;font-weight:800;font-size:17px;width:100%;text-align:left}
+.card small{display:block;color:var(--muted);font-weight:500;font-size:13px;margin-top:2px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;pointer-events:none}
+.dock>div{max-width:520px;margin:0 auto;padding:0 12px max(10px,env(safe-area-inset-bottom));pointer-events:auto;background:linear-gradient(transparent,var(--bg) 22px)}
+.mini{display:flex;align-items:center;gap:10px;padding:9px;margin-bottom:8px;border-radius:22px;background:linear-gradient(135deg,#2b6358,#1d423b);color:#fffdf5;box-shadow:0 14px 34px rgba(0,0,0,.35);border:1px solid rgba(255,216,115,.22)}
+.mini .logo{width:48px;height:48px;border-radius:15px;font-size:15px}.mini .t{flex:1;min-width:0}.mini b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mini small{font-size:11px;letter-spacing:.12em;font-weight:800;color:var(--gold)}
+.mini .go{width:48px;height:48px;border-radius:16px}
+nav{display:flex;gap:6px;padding-top:6px}
+nav button{flex:1;min-height:68px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:700;color:var(--muted);background:var(--card);border:1px solid var(--line)}
+nav button.on{background:var(--gold);color:var(--ink);font-weight:900;border-color:transparent}
+nav svg{width:28px;height:28px}
+.toast{position:fixed;left:50%;bottom:170px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;z-index:9;max-width:90%;text-align:center;opacity:0;transition:.25s;pointer-events:none}.toast.show{opacity:1}
+.app-link{display:flex;gap:12px;align-items:center;justify-content:center;height:56px;border-radius:18px;background:var(--card2);margin-top:14px;font-weight:800;color:var(--text);text-decoration:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="dock"><div><div id="mini"></div><nav id="nav"></nav></div></div>
+<div class="toast" id="toast"></div>
+<audio id="audio" preload="none"></audio>
+
+<script>
+"use strict";
+const MIRRORS=["https://de1.api.radio-browser.info","https://nl1.api.radio-browser.info","https://at1.api.radio-browser.info"];
+const APK="https://github.com/MorfyLabs/Sintoniza/releases/latest";
+const RADIO_T={id:"featured-radiot-maringa",name:"Rádio T Maringá",url:"https://ice.fabricahost.com.br/radiotmaringa",homepage:"https://www.socialradio.com.br/radio/radiotmaringa",favicon:"https://cdn.socialradio.com.br/content/v3/media/0d7aedb9-f8ab-48c3-9571-03f428019abc/a82b56bc22ed4b0334824e00b1f39762109c898cc3909d0cbe131e8637bfdd9e.png",country:"Brasil",cc:"BR",state:"Paraná",tags:"pop,variadas",lat:-23.4205,lon:-51.9331};
+const GENRES=[["🎶","MPB","mpb"],["⭐","Pop","pop"],["🤠","Sertanejo","sertanejo"],["🎸","Rock","rock"],["📰","Notícias","news"],["🙏","Religiosa","gospel"]];
+const COLORS=[["#f2e0ab","#e4cc8d"],["#e6c49b","#d9a876"],["#d9a99a","#c98a78"],["#a9c4c4","#7fa5a6"],["#b8c9b7","#8fae8f"],["#c9bdd0","#a595b3"]];
+const ICONS={
+ home:'<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>',
+ explore:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
+ fav:'<svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg>',
+ favon:'<svg viewBox="0 0 24 24" class="fill"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></svg>',
+ pin:'<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+ play:'<svg viewBox="0 0 24 24" class="fill"><path d="M7 4.5l13 7.5-13 7.5z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" class="fill"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+ search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+ sun:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>',
+ moon:'<svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/></svg>',
+ phone:'<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>'
+};
+const $=s=>document.querySelector(s), audio=$("#audio");
+const store={get(k,d){try{return JSON.parse(localStorage.getItem("sz_"+k))??d}catch{return d}},set(k,v){localStorage.setItem("sz_"+k,JSON.stringify(v))}};
+const S={tab:"home",list:[],loading:false,error:"",query:"",tag:"",cc:"BR",ccName:"Brasil",page:0,more:false,
+ recents:store.get("recents",[]),favs:store.get("favs",[]),loc:store.get("loc",null),theme:store.get("theme","dark"),
+ cur:null,playing:false,buffering:false,countries:null,gen:0};
+let retries=0,alts=[],stallTimer=null,searchTimer=null;
+
+/* ---------- utilidades ---------- */
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const plain=s=>String(s||"").toLowerCase().normalize("NFD").replace(/\p{M}+/gu,"").replace(/[^\p{L}\p{N}]/gu,"");
+const initials=n=>n.trim().split(/\s+/).slice(0,2).map(w=>w[0]||"").join("").toUpperCase()||"♪";
+const colorsFor=id=>COLORS[[...id].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length];
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)}
+function km(a,b,c,d){const R=6371,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 2*R*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))}
+const dist=d=>d<1?Math.round(d*1000)+" m de você":d<10?d.toFixed(1).replace(".",",")+" km de você":Math.round(d)+" km de você";
+const isFav=id=>S.favs.some(s=>s.id===id);
+
+/* ---------- catálogo Radio-Browser ---------- */
+async function api(path,params={}){
+  const q=new URLSearchParams(params).toString();let err;
+  for(const m of MIRRORS){try{const r=await fetch(m+path+(q?"?"+q:""),{headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}catch(e){err=e}}
+  throw new Error("Não consegui acessar o catálogo de rádios. Verifique a internet.")
+}
+function parse(arr){return arr.map(o=>({id:o.stationuuid,name:(o.name||"").replace(/\s+/g," ").trim().replace(/^[-_|. ]+|[-_|. ]+$/g,""),
+  url:o.url_resolved||o.url||"",homepage:o.homepage||"",favicon:o.favicon||"",country:o.country||"",cc:o.countrycode||"",state:o.state||"",tags:o.tags||"",
+  lat:o.geo_lat??null,lon:o.geo_long??null})).filter(s=>s.id&&s.name.length>=2&&s.name.length<=60&&s.url.startsWith("https://"))}
+function tidy(list){const seen=new Set();return list.filter(s=>{const k=plain(s.name)||s.id;if(seen.has(k))return false;seen.add(k);return true})}
+const base={hidebroken:"true",order:"clickcount",reverse:"true"};
+const searchApi=p=>api("/json/stations/search",{...base,...p}).then(parse);
+
+async function loadSuggestions(page=0){
+  const list=S.cc?await searchApi({countrycode:S.cc,limit:60,offset:page*60,is_https:"true"}):await api("/json/stations",{...base,limit:60,offset:page*60,is_https:"true"}).then(parse);
+  return tidy(list)
+}
+async function loadNearby(){
+  const {lat,lon,city,cc}=S.loc;
+  let geo=[];
+  try{geo=parse(await api("/json/stations/search",{hidebroken:"true",has_geo_info:"true",order:"geo_distance",geo_lat:lat,geo_long:lon,limit:150,is_https:"true"}))}catch{}
+  if(!geo.length){geo=await searchApi({countrycode:cc||"BR",has_geo_info:"true",limit:1000,is_https:"true"})}
+  const withD=l=>l.map(s=>s.lat!=null&&s.lon!=null&&!(s.lat==0&&s.lon==0)?{...s,d:km(lat,lon,s.lat,s.lon)}:s);
+  geo=withD(geo).filter(s=>s.d!=null).sort((a,b)=>a.d-b.d);
+  let inCity=[];const key=plain(city||"");
+  if(key.length>=3){try{inCity=withD(await searchApi({name:city,countrycode:cc||"",limit:60,is_https:"true"})).filter(s=>plain(s.name).includes(key)).sort((a,b)=>(a.d??1e9)-(b.d??1e9))}catch{}}
+  return tidy([...inCity,...geo]).slice(0,120)
+}
+async function loadSearch(q){
+  const out=new Map();
+  for(const f of ["name","state","tag","country","language"]){
+    const items=await searchApi({[f]:q,limit:100,is_https:"true"});items.forEach(s=>out.has(s.id)||out.set(s.id,s));
+    if(out.size>=100||(f==="name"&&out.size>=20))break}
+  const key=plain(q),feat=(plain(RADIO_T.name).includes(key)||key.includes("radiot"))?[RADIO_T]:[];
+  return tidy([...feat,...out.values()])
+}
+
+/* ---------- carregar a tela ---------- */
+async function refresh(more=false){
+  const gen=++S.gen;
+  if(S.tab==="fav"){S.list=S.favs;S.loading=false;S.error="";return render()}
+  if(S.tab==="near"&&!S.loc){S.list=[];S.loading=false;return render()}
+  if(!more){S.page=0;S.loading=true;S.error="";render()}
+  try{
+    let list;S.more=false;
+    if(S.tab==="near"){list=await loadNearby()}
+    else if(S.query.trim()){list=await loadSearch(S.query.trim())}
+    else if(S.tag){list=tidy(await searchApi({countrycode:S.cc,tag:S.tag,limit:50,offset:S.page*50,is_https:"true"}));S.more=list.length>=30}
+    else{list=await loadSuggestions(S.page);S.more=S.tab==="explore"&&list.length>=30}
+    if(gen!==S.gen)return;
+    if(!more&&!S.query&&!S.tag&&S.cc==="BR"&&S.tab!=="near")list=[RADIO_T,...list.filter(s=>s.id!==RADIO_T.id)];
+    S.list=more?tidy([...S.list,...list]):list;
+    if(!S.list.length)S.error="Não achei rádios com esse filtro. Tente outro nome, país ou estilo.";
+  }catch(e){if(gen!==S.gen)return;S.error=e.message;if(!more)S.list=[]}
+  S.loading=false;render()
+}
+
+/* ---------- player ---------- */
+function logoHTML(s,size){const [a,b]=colorsFor(s.id);
+  const srcs=[s.favicon&&/^https?:/i.test(s.favicon)?s.favicon:null,(()=>{try{return"https://www.google.com/s2/favicons?domain="+new URL(s.homepage).hostname+"&sz=128"}catch{return null}})()].filter(Boolean);
+  return `<div class="logo" style="--g1:${a};--g2:${b};${size||""}" data-srcs='${esc(JSON.stringify(srcs))}' data-i="0">${esc(initials(s.name))}${srcs[0]?`<img src="${esc(srcs[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}</div>`}
+document.addEventListener("error",e=>{const img=e.target;if(img.tagName!=="IMG"||!img.parentElement.classList.contains("logo"))return;
+  const box=img.parentElement,srcs=JSON.parse(box.dataset.srcs||"[]"),i=+box.dataset.i+1;box.dataset.i=i;
+  if(srcs[i])img.src=srcs[i];else img.remove()},true);
+
+function remember(s){S.recents=[s,...S.recents.filter(r=>r.id!==s.id)].slice(0,10);store.set("recents",S.recents)}
+function play(s){
+  S.cur=s;remember(s);retries=0;alts=[];S.buffering=true;S.playing=false;
+  audio.src=s.url;audio.play().catch(()=>{});
+  if("mediaSession"in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:[s.state,s.country].filter(Boolean).join(" · ")||"Rádio online",artwork:s.favicon?[{src:s.favicon}]:[]});
+    navigator.mediaSession.setActionHandler("play",()=>toggle());navigator.mediaSession.setActionHandler("pause",()=>toggle())}
+  render()
+}
+function toggle(){if(!S.cur)return toast("Escolha uma rádio para começar");
+  if(!audio.paused&&!audio.ended&&audio.src){audio.pause();return}
+  if(!audio.src||audio.error){play(S.cur)}else{audio.play().catch(()=>play(S.cur))}}
+async function recover(why){
+  const s=S.cur;if(!s)return;
+  if(retries<3){retries++;S.buffering=true;render();setTimeout(()=>{if(S.cur===s){audio.src=s.url;audio.play().catch(()=>{})}},1200*retries);return}
+  if(!alts.length&&!recover.tried){recover.tried=true;try{const sim=await searchApi({name:s.name,countrycode:s.cc||"",limit:12,is_https:"true"});
+    alts=sim.filter(x=>x.id!==s.id&&(plain(x.name).includes(plain(s.name))||plain(s.name).includes(plain(x.name)))).map(x=>x.url).slice(0,4)}catch{}}
+  const next=alts.shift();
+  if(next){toast("Tentando outra fonte de "+s.name+"...");audio.src=next;audio.play().catch(()=>{})}
+  else{recover.tried=false;S.buffering=false;S.playing=false;toast("Essa rádio não conseguiu tocar. Tente outra estação.");render()}
+}
+audio.addEventListener("playing",()=>{S.playing=true;S.buffering=false;retries=0;clearTimeout(stallTimer);render()});
+audio.addEventListener("pause",()=>{S.playing=false;S.buffering=false;clearTimeout(stallTimer);render()});
+audio.addEventListener("waiting",()=>{S.buffering=true;render();clearTimeout(stallTimer);stallTimer=setTimeout(()=>{if(S.buffering)recover("travou")},10000)});
+audio.addEventListener("error",()=>recover("erro"));
+audio.addEventListener("stalled",()=>{clearTimeout(stallTimer);stallTimer=setTimeout(()=>{if(S.buffering)recover("travou")},10000)});
+
+/* ---------- localização ---------- */
+function useLocation(){
+  if(!navigator.geolocation)return toast("Seu navegador não permite localização.");
+  toast("Procurando sua localização...");
+  navigator.geolocation.getCurrentPosition(async p=>{
+    const lat=p.coords.latitude,lon=p.coords.longitude;let city="",state="",cc="";
+    try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=pt-BR&lat=${lat}&lon=${lon}`);const j=await r.json(),a=j.address||{};
+      city=a.city||a.town||a.municipality||a.village||a.county||"";state=a.state||"";cc=(a.country_code||"").toUpperCase()}catch{}
+    S.loc={lat,lon,city,state,cc};store.set("loc",S.loc);S.tab="near";go()},
+  ()=>toast("Sem localização? Tudo bem, você ainda pode explorar por país."),{enableHighAccuracy:false,timeout:15000,maximumAge:600000})
+}
+function go(){S.query="";S.tag="";window.scrollTo(0,0);refresh()}
+
+/* ---------- telas ---------- */
+const bigCard=s=>{const active=S.cur?.id===s.id&&(S.playing||S.buffering);
+ return `<div class="big ${S.cur?.id===s.id&&S.playing?"playing":""}">${logoHTML(s)}<h3>${esc(s.name)}</h3><div class="sub">${esc([s.state,s.country].filter(Boolean).join(" · ")||"Rádio online")}</div>
+ <div class="state"><span class="eq"><span></span><span></span><span></span></span>${S.cur?.id===s.id&&S.buffering?"Conectando...":S.cur?.id===s.id&&S.playing?"Tocando agora":S.recents.length?"Ouvida por último":"Música e variedades"}</div>
+ <button class="play" data-act="big">${active?ICONS.pause+"PAUSAR":ICONS.play+"OUVIR AGORA"}</button>
+ <div class="row2"><button class="sec" data-act="bigfav">${isFav(s.id)?ICONS.favon+"Favorita":ICONS.fav+"Favoritar"}</button><button class="sec" data-act="gosearch">${ICONS.search}Buscar</button></div></div>`};
+const item=s=>`<div class="item ${S.cur?.id===s.id?"cur":""}" data-play="${esc(s.id)}">${logoHTML(s)}<div class="t"><b>${esc(s.name)}</b><small>${esc(s.d!=null?dist(s.d):[s.tags.split(",")[0],s.cc].filter(Boolean).join(" · ")||[s.state,s.country].filter(Boolean).join(" · ")||"Rádio online")}</small></div>
+ <button class="ib ${isFav(s.id)?"on":""}" data-fav="${esc(s.id)}" aria-label="Favoritar">${isFav(s.id)?ICONS.favon:ICONS.fav}</button><div class="go">${S.cur?.id===s.id&&S.playing?ICONS.pause:ICONS.play}</div></div>`;
+const status=()=>S.loading?'<div class="spin"></div>':S.error&&!S.list.length?`<div class="empty">${esc(S.error)}<br><button class="gold" style="padding:12px;font-weight:800" data-act="retry">Tentar novamente</button></div>`:"";
+
+function view(){
+  const hour=new Date().getHours(),hi=hour<12?"Bom dia!":hour<18?"Boa tarde!":"Boa noite!";
+  const city=S.loc?.city||S.loc?.state||"Brasil";
+  let h=`<header><div class="brand"><img src="logo.svg" alt="">sintoniza<i>.</i></div><div style="display:flex;gap:6px"><button class="hbtn" data-act="theme" aria-label="Alternar tema">${S.theme==="dark"?ICONS.sun:ICONS.moon}</button><button class="hbtn" data-act="locate">${ICONS.pin.replace("<svg",'<svg class="gold"')}<span style="max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(city)}</span></button></div></header>`;
+  if(S.tab==="home"){
+    const big=S.recents[0]||RADIO_T,used=new Set([...S.recents.map(r=>r.id),RADIO_T.id]);
+    const rec=S.recents.slice(1),sug=S.list.filter(s=>!used.has(s.id)).slice(0,rec.length?5:8);
+    h+=`<h1>${hi} Vamos <span>ouvir</span> uma rádio?</h1><div class="lbl">${S.recents.length?"A ÚLTIMA QUE VOCÊ OUVIU":"COMECE POR AQUI"}</div>${bigCard(big)}`;
+    if(rec.length)h+=`<h2>Últimas rádios ouvidas</h2>${rec.map(item).join("")}`;
+    h+=`<h2 style="${rec.length?"margin-top:18px":""}">Sugestões para você</h2>${status()}${S.loading?"":sug.map(item).join("")}<button class="more" data-act="explore">Ver mais rádios</button>`;
+    h+=`<a class="app-link" href="${APK}" target="_blank" rel="noopener">${ICONS.phone}Baixar o app para Android</a>`;
+  }else if(S.tab==="explore"){
+    h+=`<h1 style="font-size:26px">Explorar rádios</h1><div class="search">${ICONS.search}<input id="q" type="search" placeholder="Buscar rádio, cidade ou estilo..." value="${esc(S.query)}" autocomplete="off" enterkeyhint="search"></div>`;
+    if(!S.query)h+=`<div class="chips">${GENRES.map(g=>`<button class="chip ${S.tag===g[2]?"on":""}" data-tag="${g[2]}">${g[0]} ${g[1]}</button>`).join("")}</div>
+      <select id="country" aria-label="País"><option value="">🌍 Mundo inteiro</option>${(S.countries||[{code:"BR",name:"Brasil"}]).map(c=>`<option value="${c.code}" ${c.code===S.cc?"selected":""}>${esc(c.name)}</option>`).join("")}</select>`;
+    h+=`<h2>${S.query?"Resultados da busca":S.tag?"Rádios de "+esc((GENRES.find(g=>g[2]===S.tag)||[])[1]||S.tag):"Rádios populares"}</h2><div class="sub" style="margin:-8px 0 14px">${S.cc&&!S.query?esc(S.ccName):"Catálogo do mundo todo"}</div>${status()}${S.loading?"":S.list.map(item).join("")}${S.more&&!S.loading?'<button class="more" data-act="more">Carregar mais rádios</button>':""}`;
+  }else if(S.tab==="fav"){
+    h+=`<h1 style="font-size:26px;margin-bottom:4px">Suas rádios favoritas</h1><p class="sub" style="margin-bottom:16px">Toque no coração de uma rádio para guardá-la aqui.</p>${S.favs.length?S.favs.map(item).join(""):'<div class="empty">Você ainda não tem favoritas.</div>'}`;
+  }else{
+    h+=`<h1 style="font-size:26px;margin-bottom:4px">Perto de você</h1>`;
+    if(!S.loc)h+=`<p class="sub" style="margin-bottom:16px">Use a localização do aparelho para achar rádios da sua cidade.</p><button class="play" data-act="locate">${ICONS.pin.replace("<svg",'<svg class="fill"').replace('fill="none"',"")}USAR MINHA LOCALIZAÇÃO</button><p class="sub" style="margin-top:12px">Sua localização fica só no seu navegador. O nome da cidade é consultado no OpenStreetMap.</p>`;
+    else h+=`<p class="sub" style="margin-bottom:16px">${esc(S.loc.city||S.loc.state||"Sua região")} · ordenadas pela distância</p>${status()}${S.loading?"":S.list.map(item).join("")}<button class="more" data-act="locate">Atualizar minha localização</button>`;
+  }
+  return h
+}
+function render(){
+  const y=window.scrollY,q=document.activeElement?.id==="q";
+  $("#app").innerHTML=view();
+  const tabs=[["home","Início","home"],["explore","Explorar","explore"],["fav","Favoritas","fav"],["near","Perto","pin"]];
+  $("#nav").innerHTML=tabs.map(t=>`<button class="${S.tab===t[0]?"on":""}" data-tab="${t[0]}">${ICONS[t[2]]}${t[1]}</button>`).join("");
+  $("#mini").innerHTML=S.cur&&S.tab!=="home"?`<div class="mini" data-act="open">${logoHTML(S.cur)}<div class="t"><b>${esc(S.cur.name)}</b><small>${S.buffering?"CONECTANDO":S.playing?"TOCANDO AGORA":"PRONTO PARA OUVIR"}</small></div><button class="go" data-act="mini" aria-label="Tocar ou pausar">${S.playing?ICONS.pause:ICONS.play}</button></div>`:"";
+  document.documentElement.classList.toggle("light",S.theme==="light");
+  document.title=S.cur&&S.playing?S.cur.name+" · Sintoniza":"Sintoniza — rádios online";
+  if(q){const i=$("#q");i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+  window.scrollTo(0,y)
+}
+
+/* ---------- eventos ---------- */
+const findStation=id=>[S.cur,...S.list,...S.recents,...S.favs,RADIO_T].find(s=>s&&s.id===id);
+function toggleFav(s){S.favs=isFav(s.id)?S.favs.filter(f=>f.id!==s.id):[s,...S.favs];store.set("favs",S.favs);toast(isFav(s.id)?"Adicionada aos favoritos":"Removida dos favoritos");render()}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-tab],[data-fav],[data-play],[data-act],[data-tag]");if(!t)return;
+  if(t.dataset.tab){S.tab=t.dataset.tab;S.query="";S.tag="";window.scrollTo(0,0);if(S.tab==="near"&&S.loc||S.tab!=="near")refresh();else render();return}
+  if(t.dataset.fav){e.stopPropagation();const s=findStation(t.dataset.fav);if(s)toggleFav(s);return}
+  if(t.dataset.play){const s=findStation(t.dataset.play);if(!s)return;if(S.cur?.id===s.id&&(S.playing||S.buffering))toggle();else play(s);return}
+  if(t.dataset.tag){S.tag=S.tag===t.dataset.tag?"":t.dataset.tag;refresh();return}
+  switch(t.dataset.act){
+   case"big":{const s=S.recents[0]||RADIO_T;if(S.cur?.id===s.id&&(S.playing||S.buffering))toggle();else play(s);break}
+   case"bigfav":toggleFav(S.recents[0]||RADIO_T);break;
+   case"gosearch":S.tab="explore";S.query="";S.tag="";refresh();setTimeout(()=>$("#q")?.focus(),50);break;
+   case"explore":S.tab="explore";window.scrollTo(0,0);refresh();break;
+   case"more":S.page++;refresh(true);break;
+   case"retry":refresh();break;
+   case"theme":S.theme=S.theme==="dark"?"light":"dark";store.set("theme",S.theme);document.querySelector('meta[name=theme-color]').content=S.theme==="dark"?"#101c18":"#f4f0e5";render();break;
+   case"locate":useLocation();break;
+   case"mini":e.stopPropagation();toggle();break;
+   case"open":S.tab="home";window.scrollTo(0,0);refresh();break;
+  }});
+document.addEventListener("input",e=>{
+  if(e.target.id==="q"){S.query=e.target.value;S.tag="";clearTimeout(searchTimer);searchTimer=setTimeout(refresh,350)}});
+document.addEventListener("change",async e=>{
+  if(e.target.id==="country"){const o=e.target.selectedOptions[0];S.cc=e.target.value;S.ccName=S.cc?o.textContent:"Mundo";S.tag="";refresh()}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="q")e.target.blur()});
+
+/* ---------- início ---------- */
+render();refresh();
+api("/json/countrycodes",{order:"stationcount",reverse:"true",hidebroken:"true"}).then(a=>{
+  const dn=new Intl.DisplayNames(["pt-BR"],{type:"region"});
+  S.countries=a.filter(x=>x.name&&x.name.length===2).map(x=>{let n=x.name.toUpperCase();try{n=dn.of(n)||n}catch{}return{code:x.name.toUpperCase(),name:n,count:x.stationcount}}).sort((a,b)=>b.count-a.count);
+  if(S.tab==="explore")render()}).catch(()=>{});
+</script>
+</body>
+</html>

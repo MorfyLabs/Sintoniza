@@ -1,0 +1,10 @@
+{
+  "name": "Sintoniza",
+  "short_name": "Sintoniza",
+  "description": "Rádios online do Brasil e do mundo.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#101c18",
+  "theme_color": "#101c18",
+  "icons": [{ "src": "logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
