@@ -75,9 +75,39 @@ nav button.on{background:var(--gold);color:var(--ink);font-weight:900;border-col
 nav svg{width:28px;height:28px}
 .toast{position:fixed;left:50%;bottom:170px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;z-index:9;max-width:90%;text-align:center;opacity:0;transition:.25s;pointer-events:none}.toast.show{opacity:1}
 .app-link{display:flex;gap:12px;align-items:center;justify-content:center;height:56px;border-radius:18px;background:var(--card2);margin-top:14px;font-weight:800;color:var(--text);text-decoration:none}
+.grid{display:block}.cols{display:block}.side{display:none}.kbd{display:none}
+@media (min-width:900px){
+ body{background:radial-gradient(1100px 600px at 70% -10%,rgba(63,149,133,.22),transparent 60%),var(--bg)}
+ .side{display:block;position:fixed;left:0;top:0;bottom:0;width:260px;padding:28px 24px;border-right:1px solid var(--line);background:var(--card);z-index:1}
+ .side .brand{font-size:26px}.side .brand img{width:48px;height:48px}.sidehint{color:var(--muted);font-size:13px;margin:10px 0 0 2px}
+ #app{max-width:none;margin:0 0 0 260px;padding:28px 44px 130px}
+ #app>*{max-width:1180px;margin-left:auto;margin-right:auto}
+ header{margin:0 auto 26px}header .brand{display:none}header{justify-content:flex-end}
+ h1{font-size:36px;letter-spacing:-1px;margin-bottom:22px}h2{font-size:24px}
+ .cols{display:grid;grid-template-columns:430px 1fr;gap:40px;align-items:start}
+ .colL{position:sticky;top:20px}.colR h2:first-child{margin-top:0}
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+ .grid .item{margin:0}.item{transition:.15s}.item:hover{background:var(--card2);transform:translateY(-1px);border-color:rgba(255,216,115,.4)}
+ .play,.sec,.more,.chip,.go,.hbtn,nav button{transition:.15s}.play:hover,.go:hover{filter:brightness(1.08)}.sec:hover,.chip:hover,.hbtn:hover{background:var(--card2)}
+ .search{max-width:680px}.ctrl{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:16px}
+ .ctrl .chips{margin:0;padding:0;overflow:visible;flex-wrap:wrap}.ctrl select{width:260px;margin:0}
+ .more{max-width:340px}
+ .dock>div{max-width:none;margin:0;padding:0;background:none}
+ nav{position:fixed;left:0;top:130px;width:260px;flex-direction:column;gap:8px;padding:0 20px;pointer-events:auto}
+ nav button{flex:none;flex-direction:row;justify-content:flex-start;min-height:56px;padding:0 18px;gap:14px;font-size:16px}
+ nav button:hover:not(.on){background:var(--card2)}
+ #mini{position:fixed;left:260px;right:0;bottom:0;pointer-events:auto}
+ .mini{margin:0;border-radius:0;border-width:1px 0 0;padding:14px 44px;gap:18px;cursor:pointer}
+ .mini .logo{width:56px;height:56px;border-radius:17px}.mini b{font-size:17px}.mini .go{width:56px;height:56px}
+ .mini .kbd{display:block;margin-left:auto;margin-right:12px;font-size:12px;color:#cfe0d6;opacity:.8}
+ .toast{bottom:110px;left:calc(50% + 130px)}
+ .big{padding:28px 24px 24px}
+}
+@media (min-width:1500px){.grid{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}#app>*{max-width:1320px}.cols{grid-template-columns:460px 1fr}}
 </style>
 </head>
 <body>
+<aside class="side"><div class="brand"><img src="logo.svg" alt="">sintoniza<i>.</i></div><div class="sidehint">Rádios do Brasil e do mundo</div></aside>
 <div id="app"></div>
 <div class="dock"><div><div id="mini"></div><nav id="nav"></nav></div></div>
 <div class="toast" id="toast"></div>
@@ -232,6 +262,8 @@ const bigCard=s=>{const active=S.cur?.id===s.id&&(S.playing||S.buffering);
  <div class="row2"><button class="sec" data-act="bigfav">${isFav(s.id)?ICONS.favon+"Favorita":ICONS.fav+"Favoritar"}</button><button class="sec" data-act="gosearch">${ICONS.search}Buscar</button></div></div>`};
 const item=s=>`<div class="item ${S.cur?.id===s.id?"cur":""}" data-play="${esc(s.id)}">${logoHTML(s)}<div class="t"><b>${esc(s.name)}</b><small>${esc(s.d!=null?dist(s.d):[s.tags.split(",")[0],s.cc].filter(Boolean).join(" · ")||[s.state,s.country].filter(Boolean).join(" · ")||"Rádio online")}</small></div>
  <button class="ib ${isFav(s.id)?"on":""}" data-fav="${esc(s.id)}" aria-label="Favoritar">${isFav(s.id)?ICONS.favon:ICONS.fav}</button><div class="go">${S.cur?.id===s.id&&S.playing?ICONS.pause:ICONS.play}</div></div>`;
+const grid=l=>`<div class="grid">${l.map(item).join("")}</div>`;
+const desk=()=>matchMedia("(min-width:900px)").matches;
 const status=()=>S.loading?'<div class="spin"></div>':S.error&&!S.list.length?`<div class="empty">${esc(S.error)}<br><button class="gold" style="padding:12px;font-weight:800" data-act="retry">Tentar novamente</button></div>`:"";
 
 function view(){
@@ -241,21 +273,21 @@ function view(){
   if(S.tab==="home"){
     const big=S.recents[0]||RADIO_T,used=new Set([...S.recents.map(r=>r.id),RADIO_T.id]);
     const rec=S.recents.slice(1),sug=S.list.filter(s=>!used.has(s.id)).slice(0,rec.length?5:8);
-    h+=`<h1>${hi} Vamos <span>ouvir</span> uma rádio?</h1><div class="lbl">${S.recents.length?"A ÚLTIMA QUE VOCÊ OUVIU":"COMECE POR AQUI"}</div>${bigCard(big)}`;
-    if(rec.length)h+=`<h2>Últimas rádios ouvidas</h2>${rec.map(item).join("")}`;
-    h+=`<h2 style="${rec.length?"margin-top:18px":""}">Sugestões para você</h2>${status()}${S.loading?"":sug.map(item).join("")}<button class="more" data-act="explore">Ver mais rádios</button>`;
-    h+=`<a class="app-link" href="${APK}" target="_blank" rel="noopener">${ICONS.phone}Baixar o app para Android</a>`;
+    h+=`<div class="cols"><div class="colL"><h1>${hi} Vamos <span>ouvir</span> uma rádio?</h1><div class="lbl">${S.recents.length?"A ÚLTIMA QUE VOCÊ OUVIU":"COMECE POR AQUI"}</div>${bigCard(big)}</div><div class="colR">`;
+    if(rec.length)h+=`<h2>Últimas rádios ouvidas</h2>${grid(rec)}`;
+    h+=`<h2 style="${rec.length?"margin-top:26px":""}">Sugestões para você</h2>${status()}${S.loading?"":grid(sug)}<button class="more" data-act="explore">Ver mais rádios</button>`;
+    h+=`<a class="app-link" href="${APK}" target="_blank" rel="noopener">${ICONS.phone}Baixar o app para Android</a></div></div>`;
   }else if(S.tab==="explore"){
     h+=`<h1 style="font-size:26px">Explorar rádios</h1><div class="search">${ICONS.search}<input id="q" type="search" placeholder="Buscar rádio, cidade ou estilo..." value="${esc(S.query)}" autocomplete="off" enterkeyhint="search"></div>`;
-    if(!S.query)h+=`<div class="chips">${GENRES.map(g=>`<button class="chip ${S.tag===g[2]?"on":""}" data-tag="${g[2]}">${g[0]} ${g[1]}</button>`).join("")}</div>
-      <select id="country" aria-label="País"><option value="">🌍 Mundo inteiro</option>${(S.countries||[{code:"BR",name:"Brasil"}]).map(c=>`<option value="${c.code}" ${c.code===S.cc?"selected":""}>${esc(c.name)}</option>`).join("")}</select>`;
-    h+=`<h2>${S.query?"Resultados da busca":S.tag?"Rádios de "+esc((GENRES.find(g=>g[2]===S.tag)||[])[1]||S.tag):"Rádios populares"}</h2><div class="sub" style="margin:-8px 0 14px">${S.cc&&!S.query?esc(S.ccName):"Catálogo do mundo todo"}</div>${status()}${S.loading?"":S.list.map(item).join("")}${S.more&&!S.loading?'<button class="more" data-act="more">Carregar mais rádios</button>':""}`;
+    if(!S.query)h+=`<div class="ctrl"><div class="chips">${GENRES.map(g=>`<button class="chip ${S.tag===g[2]?"on":""}" data-tag="${g[2]}">${g[0]} ${g[1]}</button>`).join("")}</div>
+      <select id="country" aria-label="País"><option value="">🌍 Mundo inteiro</option>${(S.countries||[{code:"BR",name:"Brasil"}]).map(c=>`<option value="${c.code}" ${c.code===S.cc?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>`;
+    h+=`<h2>${S.query?"Resultados da busca":S.tag?"Rádios de "+esc((GENRES.find(g=>g[2]===S.tag)||[])[1]||S.tag):"Rádios populares"}</h2><div class="sub" style="margin:-8px 0 14px">${S.cc&&!S.query?esc(S.ccName):"Catálogo do mundo todo"}</div>${status()}${S.loading?"":grid(S.list)}${S.more&&!S.loading?'<button class="more" data-act="more">Carregar mais rádios</button>':""}`;
   }else if(S.tab==="fav"){
-    h+=`<h1 style="font-size:26px;margin-bottom:4px">Suas rádios favoritas</h1><p class="sub" style="margin-bottom:16px">Toque no coração de uma rádio para guardá-la aqui.</p>${S.favs.length?S.favs.map(item).join(""):'<div class="empty">Você ainda não tem favoritas.</div>'}`;
+    h+=`<h1 style="font-size:26px;margin-bottom:4px">Suas rádios favoritas</h1><p class="sub" style="margin-bottom:16px">Toque no coração de uma rádio para guardá-la aqui.</p>${S.favs.length?grid(S.favs):'<div class="empty">Você ainda não tem favoritas.</div>'}`;
   }else{
     h+=`<h1 style="font-size:26px;margin-bottom:4px">Perto de você</h1>`;
     if(!S.loc)h+=`<p class="sub" style="margin-bottom:16px">Use a localização do aparelho para achar rádios da sua cidade.</p><button class="play" data-act="locate">${ICONS.pin.replace("<svg",'<svg class="fill"').replace('fill="none"',"")}USAR MINHA LOCALIZAÇÃO</button><p class="sub" style="margin-top:12px">Sua localização fica só no seu navegador. O nome da cidade é consultado no OpenStreetMap.</p>`;
-    else h+=`<p class="sub" style="margin-bottom:16px">${esc(S.loc.city||S.loc.state||"Sua região")} · ordenadas pela distância</p>${status()}${S.loading?"":S.list.map(item).join("")}<button class="more" data-act="locate">Atualizar minha localização</button>`;
+    else h+=`<p class="sub" style="margin-bottom:16px">${esc(S.loc.city||S.loc.state||"Sua região")} · ordenadas pela distância</p>${status()}${S.loading?"":grid(S.list)}<button class="more" data-act="locate">Atualizar minha localização</button>`;
   }
   return h
 }
@@ -264,7 +296,7 @@ function render(){
   $("#app").innerHTML=view();
   const tabs=[["home","Início","home"],["explore","Explorar","explore"],["fav","Favoritas","fav"],["near","Perto","pin"]];
   $("#nav").innerHTML=tabs.map(t=>`<button class="${S.tab===t[0]?"on":""}" data-tab="${t[0]}">${ICONS[t[2]]}${t[1]}</button>`).join("");
-  $("#mini").innerHTML=S.cur&&S.tab!=="home"?`<div class="mini" data-act="open">${logoHTML(S.cur)}<div class="t"><b>${esc(S.cur.name)}</b><small>${S.buffering?"CONECTANDO":S.playing?"TOCANDO AGORA":"PRONTO PARA OUVIR"}</small></div><button class="go" data-act="mini" aria-label="Tocar ou pausar">${S.playing?ICONS.pause:ICONS.play}</button></div>`:"";
+  $("#mini").innerHTML=S.cur&&(S.tab!=="home"||desk())?`<div class="mini" data-act="open">${logoHTML(S.cur)}<div class="t"><b>${esc(S.cur.name)}</b><small>${S.buffering?"CONECTANDO":S.playing?"TOCANDO AGORA":"PRONTO PARA OUVIR"}</small></div><span class="kbd">Espaço: tocar/pausar</span><button class="go" data-act="mini" aria-label="Tocar ou pausar">${S.playing?ICONS.pause:ICONS.play}</button></div>`:"";
   document.documentElement.classList.toggle("light",S.theme==="light");
   document.title=S.cur&&S.playing?S.cur.name+" · Sintoniza":"Sintoniza — rádios online";
   if(q){const i=$("#q");i.focus();i.setSelectionRange(i.value.length,i.value.length)}
@@ -296,7 +328,11 @@ document.addEventListener("input",e=>{
   if(e.target.id==="q"){S.query=e.target.value;S.tag="";clearTimeout(searchTimer);searchTimer=setTimeout(refresh,350)}});
 document.addEventListener("change",async e=>{
   if(e.target.id==="country"){const o=e.target.selectedOptions[0];S.cc=e.target.value;S.ccName=S.cc?o.textContent:"Mundo";S.tag="";refresh()}});
-document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="q")e.target.blur()});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&e.target.id==="q")e.target.blur();
+  if(e.code==="Space"&&!["INPUT","SELECT","TEXTAREA","BUTTON"].includes(e.target.tagName)){e.preventDefault();toggle()}
+  if(e.key==="/"&&e.target.tagName!=="INPUT"){e.preventDefault();S.tab="explore";refresh();setTimeout(()=>$("#q")?.focus(),50)}});
+matchMedia("(min-width:900px)").addEventListener("change",()=>render());
 
 /* ---------- início ---------- */
 render();refresh();
