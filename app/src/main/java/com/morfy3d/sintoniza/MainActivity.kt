@@ -3,6 +3,8 @@ package com.morfy3d.sintoniza
 import android.Manifest
 import android.content.Context
 import android.location.Geocoder
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
@@ -128,12 +130,17 @@ import com.morfy3d.sintoniza.data.radioStationFromJson
 import com.morfy3d.sintoniza.data.toJsonString
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.morfy3d.sintoniza.playback.PlaybackDiagnostics
 import com.morfy3d.sintoniza.playback.PlaybackManager
+import com.morfy3d.sintoniza.playback.StreamProblem
+import com.morfy3d.sintoniza.playback.failureReason
 import com.morfy3d.sintoniza.ui.DarkPalette
 import com.morfy3d.sintoniza.ui.LightPalette
 import com.morfy3d.sintoniza.ui.SintonizaPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -237,6 +244,9 @@ private fun SintonizaApp() {
     val fallbackQueue = remember { ArrayDeque<String>() }
     var fallbackStationId by remember { mutableStateOf<String?>(null) }
     var reconnectAttempts by remember { mutableStateOf(0) }
+    var problem by remember { mutableStateOf<StreamProblem?>(null) }
+    // A única tentativa em andamento (conectar, reconectar ou trocar de fonte).
+    var connectJob by remember { mutableStateOf<Job?>(null) }
     var favoriteIds by remember {
         mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().toSet())
     }
@@ -403,19 +413,31 @@ private fun SintonizaApp() {
     }
 
     fun startStationPlayback(station: RadioStation, player: MediaController) {
-        scope.launch {
-            isBuffering = true
-            fallbackStationId = null
-            reconnectAttempts = 0
-            fallbackQueue.clear()
-            runCatching { repository.countAndResolveStation(station) }
+        connectJob?.cancel()
+        problem = null
+        // Para a rádio anterior, para um erro dela não ser mostrado como se fosse da nova.
+        player.stop()
+        player.clearMediaItems()
+        PlaybackDiagnostics.lastReason = null
+        isBuffering = true
+        fallbackStationId = null
+        reconnectAttempts = 0
+        fallbackQueue.clear()
+        connectJob = scope.launch {
+            val resolved = runCatching { repository.countAndResolveStation(station) }
+            ensureActive()
+            resolved
                 .onSuccess { stream ->
                     playUri(station, stream, player)
                     announce("Conectando a ${station.name}")
                 }
                 .onFailure {
                     isBuffering = false
-                    announce("Não consegui iniciar essa rádio. Tente outra estação.")
+                    problem = StreamProblem(
+                        offlineReason(context) ?: "Não consegui obter o endereço dessa rádio.",
+                        "Parei de tentar.",
+                        gaveUp = true
+                    )
                 }
         }
     }
@@ -423,52 +445,85 @@ private fun SintonizaApp() {
     fun tryFallback(reason: String) {
         val station = currentStation
         val player = controller
+        val stopped = StreamProblem(reason, "Parei de tentar. Toque em tentar de novo ou escolha outra rádio.", gaveUp = true)
         if (station == null || player == null) {
-            announce("Essa rádio não conseguiu tocar ($reason).")
+            isBuffering = false
+            problem = stopped
+            player?.stop()
             return
         }
-        scope.launch {
+        connectJob?.cancel()
+        isBuffering = true
+        problem = StreamProblem(reason, "Procurando outra fonte dessa rádio...")
+        connectJob = scope.launch {
             if (fallbackStationId != station.id) {
+                val alternatives = runCatching { repository.alternativeStreams(station) }.getOrDefault(emptyList())
+                ensureActive()
                 fallbackStationId = station.id
                 fallbackQueue.clear()
-                isBuffering = true
-                fallbackQueue.addAll(runCatching { repository.alternativeStreams(station) }.getOrDefault(emptyList()))
+                fallbackQueue.addAll(alternatives)
             }
             val next = fallbackQueue.removeFirstOrNull()
             if (next != null) {
-                announce("Tentando outra fonte de ${station.name}...")
+                problem = StreamProblem(reason, "Tentando outra fonte dessa rádio...")
                 playUri(station, next, player)
             } else {
                 isBuffering = false
-                announce("Essa rádio não conseguiu tocar ($reason). Tente outra estação.")
+                problem = stopped
+                player.stop()
             }
         }
+    }
+
+    /** Desiste das tentativas em andamento (a pessoa pausou). */
+    fun stopTrying() {
+        connectJob?.cancel()
+        isBuffering = false
+        if (problem?.gaveUp == false) problem = null
     }
 
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
-                if (playing) reconnectAttempts = 0
+                if (playing) {
+                    reconnectAttempts = 0
+                    problem = null
+                }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                isBuffering = playbackState == Player.STATE_BUFFERING
+                // Depois de um erro o player fica parado (IDLE) enquanto esperamos para tentar de novo.
+                isBuffering = playbackState == Player.STATE_BUFFERING ||
+                    (playbackState == Player.STATE_IDLE && problem?.gaveUp == false)
+                if (playbackState == Player.STATE_READY) problem = null
+                // Rádio ao vivo não "acaba": se o servidor encerrou, avisa e tenta outra fonte.
+                if (playbackState == Player.STATE_ENDED && (controller?.mediaItemCount ?: 0) > 0) {
+                    tryFallback("A rádio encerrou a transmissão.")
+                }
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) stopTrying()
+                // Retomou pela notificação ou fone enquanto ainda carregava.
+                else if (controller?.playbackState == Player.STATE_BUFFERING) isBuffering = true
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 isPlaying = false
                 val player = controller
+                val reason = offlineReason(context) ?: PlaybackDiagnostics.lastReason ?: failureReason(error)
                 if (player != null && reconnectAttempts < 3) {
                     // Queda no meio da transmissão: reconecta a mesma fonte antes de trocar de fonte.
                     reconnectAttempts++
                     isBuffering = true
-                    scope.launch {
+                    problem = StreamProblem(reason, "Tentando de novo ($reconnectAttempts de 3)...")
+                    connectJob?.cancel()
+                    connectJob = scope.launch {
                         delay(1_200L * reconnectAttempts)
                         player.seekToDefaultPosition()
                         player.prepare()
                         player.play()
                     }
                 } else {
-                    tryFallback(error.errorCodeName)
+                    tryFallback(reason)
                 }
             }
         }
@@ -477,22 +532,39 @@ private fun SintonizaApp() {
     }
 
     // Se o áudio travar (carregando por muito tempo), reconecta sozinho; no fim, tenta outra fonte.
-    LaunchedEffect(isBuffering, controller) {
+    LaunchedEffect(isBuffering, controller, connectJob) {
         var attempts = 0
-        while (isBuffering && controller != null && controller.playWhenReady && attempts < 3) {
+        while (isBuffering && controller != null && attempts < 3) {
             delay(10_000)
-            if (controller.playbackState != Player.STATE_BUFFERING) break
+            // Ainda resolvendo o endereço ou esperando a próxima tentativa: não conta.
+            if (!controller.playWhenReady || controller.playbackState != Player.STATE_BUFFERING) continue
             attempts++
             controller.seekToDefaultPosition()
             controller.prepare()
             controller.play()
         }
         if (attempts >= 3 && isBuffering && controller?.playbackState == Player.STATE_BUFFERING) {
-            tryFallback("sem resposta")
+            tryFallback(offlineReason(context) ?: "A rádio não respondeu. Ela pode estar fora do ar.")
         }
     }
 
+    // Sem erro ainda, mas demorando: já explica o que pode estar acontecendo.
+    LaunchedEffect(isBuffering, currentStation?.id, connectJob) {
+        if (!isBuffering) return@LaunchedEffect
+        delay(6_000)
+        if (problem == null) {
+            problem = StreamProblem(
+                offlineReason(context) ?: "A rádio está demorando para responder. Ela pode estar fora do ar ou a internet está lenta.",
+                "Continuo tentando conectar..."
+            )
+        }
+    }
+
+    val focusManager = LocalFocusManager.current
+
     fun playStation(station: RadioStation) {
+        // Fecha o teclado, senão o aviso de falha fica escondido atrás dele.
+        focusManager.clearFocus()
         currentStation = station
         recents = (listOf(station) + recents.filter { it.id != station.id }).take(10)
         prefs.edit().putString("recent_stations", org.json.JSONArray(recents.map { it.toJsonString() }).toString()).apply()
@@ -521,9 +593,12 @@ private fun SintonizaApp() {
             PlaybackManager.connect(context)
             announce("Preparando o player")
         } else if (player.isPlaying) {
+            stopTrying()
             player.pause()
         } else if (currentStation != null) {
-            if (player.mediaItemCount == 0) startStationPlayback(currentStation!!, player) else player.play()
+            // Parado por erro (IDLE) ou transmissão encerrada, play() sozinho não faz nada: precisa começar de novo.
+            if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) startStationPlayback(currentStation!!, player)
+            else player.play()
         } else {
             announce("Escolha uma rádio para começar a ouvir")
         }
@@ -556,7 +631,6 @@ private fun SintonizaApp() {
         }
     }
     val miniVisible = selectedTab != MainTab.HOME && currentStation != null
-    val focusManager = LocalFocusManager.current
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     LaunchedEffect(selectedTab, selectedTag, selectedCountryCode, searchQuery.isBlank(), loadKey) {
         listState.scrollToItem(0)
@@ -577,7 +651,7 @@ private fun SintonizaApp() {
                 .align(Alignment.TopCenter)
                 .widthIn(max = 520.dp)
                 .fillMaxHeight(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = (if (keyboardOpen) 24.dp else if (miniVisible) 210.dp else 130.dp) + bottomInset)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = (if (keyboardOpen) 24.dp else (if (miniVisible) 210.dp else 130.dp) + (if (problem != null) 170.dp else 0.dp)) + bottomInset)
         ) {
           item(key = "top") { Column {
             Header(
@@ -616,7 +690,12 @@ private fun SintonizaApp() {
                         buffering = isBuffering && currentStation?.id == bigStation.id,
                         isFavorite = bigStation.id in favoriteIds,
                         subtitle = if (lastStation != null) "Ouvida por último" else "Música e variedades",
-                        onPlay = { if (bigActive) controller?.pause() else playStation(bigStation) },
+                        onPlay = {
+                            if (bigActive) {
+                                stopTrying()
+                                controller?.pause()
+                            } else playStation(bigStation)
+                        },
                         onFavorite = {
                             val next = favoriteIds.toMutableSet()
                             if (!next.add(bigStation.id)) next.remove(bigStation.id)
@@ -758,6 +837,16 @@ private fun SintonizaApp() {
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
         ) {
+            val shownProblem = problem
+            val failedStation = currentStation
+            if (shownProblem != null && failedStation != null) ProblemCard(
+                stationName = failedStation.name,
+                problem = shownProblem,
+                palette = palette,
+                onRetry = { playStation(failedStation) },
+                onClose = { problem = null },
+                modifier = Modifier.padding(horizontal = 11.dp).padding(bottom = 9.dp)
+            )
             if (miniVisible) MiniPlayer(
                 station = currentStation,
                 palette = palette,
@@ -842,6 +931,8 @@ private fun SintonizaApp() {
             palette = palette,
             playing = isPlaying,
             buffering = isBuffering,
+            problem = problem,
+            onRetry = { playStation(currentStation!!) },
             isFavorite = currentStation!!.id in favoriteIds,
             onPlayPause = { togglePlayback() },
             onFavorite = {
@@ -853,6 +944,14 @@ private fun SintonizaApp() {
             onDismiss = { showNowPlaying = false }
         )
     }
+}
+
+/** Frase pronta quando o problema é o celular estar sem internet; nulo quando há conexão. */
+private fun offlineReason(context: Context): String? {
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
+    val online = manager.getNetworkCapabilities(manager.activeNetwork)
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    return if (online) null else "Seu celular está sem internet. Confira o Wi-Fi ou os dados móveis."
 }
 
 private data class GeoPlace(val code: String, val country: String, val city: String, val state: String)
@@ -1268,6 +1367,42 @@ private fun EmptyState(palette: SintonizaPalette, text: String, onRetry: () -> U
 }
 
 @Composable
+private fun ProblemCard(
+    stationName: String,
+    problem: StreamProblem,
+    palette: SintonizaPalette,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = palette.surface,
+        border = BorderStroke(1.5.dp, palette.red),
+        shadowElevation = 8.dp
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$stationName não está tocando", color = palette.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (onClose != null && problem.gaveUp) IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Fechar aviso", tint = palette.muted, modifier = Modifier.size(20.dp))
+                }
+            }
+            Text(problem.reason, color = palette.text, fontSize = 15.sp, lineHeight = 20.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!problem.gaveUp) CircularProgressIndicator(Modifier.size(16.dp), color = palette.yellow, strokeWidth = 2.dp)
+                Text(problem.status, color = palette.muted, fontSize = 13.sp, lineHeight = 17.sp)
+            }
+            if (problem.gaveUp) TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                Text("Tentar de novo", color = palette.petrol, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MiniPlayer(
     station: RadioStation?,
     palette: SintonizaPalette,
@@ -1401,6 +1536,8 @@ private fun NowPlayingDialog(
     palette: SintonizaPalette,
     playing: Boolean,
     buffering: Boolean,
+    problem: StreamProblem?,
+    onRetry: () -> Unit,
     isFavorite: Boolean,
     onPlayPause: () -> Unit,
     onFavorite: () -> Unit,
@@ -1446,6 +1583,10 @@ private fun NowPlayingDialog(
                 Spacer(Modifier.height(9.dp))
                 if (buffering) CircularProgressIndicator(Modifier.size(16.dp), color = palette.petrol, strokeWidth = 2.dp)
                 Text(when { buffering -> "Conectando à transmissão..."; playing -> "Transmitindo ao vivo"; else -> "Reprodução pausada" }, color = palette.muted, fontSize = 12.sp)
+                if (problem != null) {
+                    Spacer(Modifier.height(12.dp))
+                    ProblemCard(station.name, problem, palette, onRetry)
+                }
             }
         }
     }

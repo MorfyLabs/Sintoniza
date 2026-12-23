@@ -2,6 +2,7 @@ package com.morfy3d.sintoniza.playback
 
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -38,6 +39,12 @@ class RadioPlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Registrado antes da sessão, para o motivo já estar anotado quando o erro chegar à tela.
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                PlaybackDiagnostics.lastReason = failureReason(error)
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
