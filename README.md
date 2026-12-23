@@ -1,8 +1,12 @@
-<p align="center"><img src="./.github/assets/sintoniza-overview-v1.png" alt="Sintoniza — rádios online. Busca por estilo e idioma, Favoritas e histórico, Áudio em segundo plano." width="100%"></p>
+<p align="center"><img src="./docs/assets/sintoniza-overview-v2.webp" alt="Sintoniza para Android: rádios do Brasil e do mundo, busca por cidade, idioma ou estilo, favoritas, áudio em segundo plano e atualizações pelo app." width="100%"></p>
 
 <h1 align="center">Sintoniza</h1>
 
 <p align="center">Rádios online do Brasil e do mundo no Android, com visual grande e simples.</p>
+
+<p align="center">
+  <a href="https://github.com/MorfyLabs/Sintoniza/releases/latest/download/Sintoniza.apk"><img src="./docs/assets/botao-android.svg" alt="Baixar para Android" width="250" height="64"></a>
+</p>
 
 ---
 
@@ -19,9 +23,11 @@
 
 ## Como instalar
 
-1. Abra a aba **Actions** do repositório e entre no build mais recente.
-2. Baixe o artefato **Sintoniza-apk** (otimizado) e instale. **Sintoniza-debug-apk** é só reserva.
-3. Depois da primeira instalação, use **Atualizar o app** dentro do app.
+Precisa de Android 8 ou mais novo.
+
+1. No celular, baixe o [Sintoniza.apk](https://github.com/MorfyLabs/Sintoniza/releases/latest/download/Sintoniza.apk).
+2. Abra o arquivo e permita a instalação quando o Android perguntar.
+3. Depois, use **Atualizar o app** dentro do app.
 
 ## Estrutura
 
